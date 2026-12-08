@@ -117,7 +117,7 @@ class LLMService:
         if isinstance(exc, httpx.TimeoutException):
             logger.warning("AI provider timed out while %s", action)
             return LLMGenerationError(
-                "The AI provider request timed out after 90 seconds. Please try again.",
+                "The AI provider request timed out after 120 seconds. Please try again.",
                 status_code=504,
             )
 

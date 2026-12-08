@@ -108,6 +108,13 @@ pip install -e "../backend[dev]"
 ..\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
 ```
 
+Alembic is the only supported schema-upgrade mechanism; application startup does
+not create or alter database tables. Run migrations against the intended
+`DATABASE_URL` before starting a new backend version. If a table already exists
+while Alembic reports an older revision, inspect its columns, constraints,
+indexes, and foreign keys before considering `alembic stamp`; stamping changes
+revision metadata without applying or validating a migration.
+
 ### Frontend Setup
 
 ```bash

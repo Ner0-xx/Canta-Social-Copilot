@@ -290,6 +290,10 @@ Checkpoint age is measured from the publication timestamp: 24 hours, 7 days, 30 
 
 To add figures, select a post card or open **View all posts**, choose its measurement checkpoint, enter impressions, reactions, comments, reposts, and clicks, then save. Canta links the snapshot directly to that post's publication record and draft. It does not infer results from post text or match imported rows by title. CSV analytics import is no longer used.
 
+The scheduled weekly metrics report includes snapshots recorded or edited during the preceding seven days. It groups cumulative figures by platform and checkpoint; it does not add unlike checkpoints together or imply that a late-entered snapshot belongs to the week the post was published. The current report is a metrics summary, not yet a full AI-generated set of post ideas or engagement recommendations.
+
+Database schema changes must be applied with Alembic before starting a new backend version. App startup does not create missing tables. If a database reports that a table already exists during a migration, inspect the table structure and Alembic revision before stamping or changing anything; a stamp updates migration bookkeeping only and does not apply or validate schema changes.
+
 ---
 
 ## 8. Best Practices

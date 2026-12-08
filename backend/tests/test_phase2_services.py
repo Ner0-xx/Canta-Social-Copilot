@@ -429,7 +429,7 @@ def test_llm_provider_errors_distinguish_timeout_and_unavailable_model(monkeypat
         with pytest.raises(LLMGenerationError) as error:
             await llm.generate_ideas("AI Trends", "Source content.")
         assert error.value.status_code == 504
-        assert "timed out after 90 seconds" in str(error.value)
+        assert "timed out after 120 seconds" in str(error.value)
 
     asyncio.run(check_timeout())
 
@@ -453,7 +453,7 @@ def test_llm_provider_errors_distinguish_timeout_and_unavailable_model(monkeypat
     asyncio.run(check_unavailable())
 
 
-def test_openai_compatible_request_timeout_is_90_seconds(monkeypatch):
+def test_openai_compatible_request_timeout_is_120_seconds(monkeypatch):
     timeouts = []
 
     class FakeResponse:
@@ -482,7 +482,7 @@ def test_openai_compatible_request_timeout_is_90_seconds(monkeypatch):
     )
 
     assert result == "ok"
-    assert timeouts == [90.0]
+    assert timeouts == [120.0]
 
 
 def test_quality_evaluator():

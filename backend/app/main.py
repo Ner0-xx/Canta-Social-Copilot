@@ -1,24 +1,31 @@
+import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-import os
 
+from app.auth import verify_jwt
 from app.config import get_settings
-from app.db import Base, engine
-from app.routers import content, health, settings as settings_router, sources, strategy, schedule, oauth, analytics_api, engagement_api
+from app.routers import (
+    analytics_api,
+    content,
+    engagement_api,
+    health,
+    oauth,
+    schedule,
+    sources,
+    strategy,
+)
+from app.routers import settings as settings_router
 from app.scheduler import scheduler
 from app.services.source_sync import sync_all_active_sources
 from app.services.weekly_report import generate_weekly_report
-from app.auth import verify_jwt
-from fastapi import Depends
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    
     # Register weekly report job (e.g. run every Monday at 00:00)
     scheduler.add_job(
         generate_weekly_report,
@@ -45,7 +52,11 @@ async def lifespan(_: FastAPI):
     scheduler.shutdown()
 
 settings = get_settings()
-frontend_origins = [origin.strip() for origin in settings.frontend_origin.split(",") if origin.strip()]
+frontend_origins = [
+    origin.strip()
+    for origin in settings.frontend_origin.split(",")
+    if origin.strip()
+]
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
