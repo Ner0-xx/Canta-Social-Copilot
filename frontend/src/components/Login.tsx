@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Brand } from "./Brand";
 import { supabase } from "../lib/supabase";
 
-export function Login() {
+export function Login({ authError }: { authError?: string | null }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -80,10 +80,10 @@ export function Login() {
             <p>Your next great post is a few steps away.</p>
           </div>
 
-          {error && (
+          {(error || authError) && (
             <div className="login-error" role="alert">
               <span className="login-error-icon" aria-hidden="true">!</span>
-              <span>{error}</span>
+              <span>{error || authError}</span>
             </div>
           )}
 

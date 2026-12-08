@@ -181,7 +181,26 @@ remain the operator's responsibility.
 
 Access is invite-only: disable public sign-ups in Supabase Auth and invite
 people through the Supabase Dashboard. Canta does not currently provide an
-in-app invite or billing system.
+in-app invite or billing system. The invitation link must lead to Canta's
+password-setup flow. In Supabase Dashboard, set the Auth **Site URL** to the
+frontend URL, allow that URL in **Redirect URLs**, then open
+**Authentication → Email Templates → Invite user** and set the invitation
+button/link to:
+
+```html
+<a href="{{ .SiteURL }}/?token_hash={{ .TokenHash }}&amp;type=invite">
+  Accept invitation and set your password
+</a>
+```
+
+Keep the `token_hash` and `type=invite` query values intact. Canta verifies that
+single-use invitation token, requires the invited user to choose and confirm a
+password (at least 8 characters), and then opens their workspace. Do not use
+the default `{{ .ConfirmationURL }}` link for this invitation template; that
+link does not carry the token in the format Canta's password-setup flow expects.
+The invited user should complete setup in the same browser where they opened
+the email link. Test the customized template with a spare address before
+inviting real users.
 
 Before deploying the workspace migration, take and verify a PostgreSQL backup
 and test the upgrade against a staging copy. Find the existing owner's UUID in

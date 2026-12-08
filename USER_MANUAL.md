@@ -39,13 +39,15 @@ sources, settings, scheduled posts, analytics, and social tokens belong to your
 workspace; workspaces are not shared with other users. Each workspace can
 connect one X account and one LinkedIn account.
 
-Canta is invite-only. The operator controls invitations in Supabase Dashboard;
-there is no public sign-up or in-app invite flow. You do not need to create an
-X or LinkedIn developer app. The Canta operator configures the OAuth apps once,
-and you connect your own social account by signing in with the provider and
-approving the requested permissions. Provider access, limits, and charges are
-managed by the provider and the Canta operator; Canta billing is not currently
-available.
+Canta is invite-only. The operator sends invitations from Supabase Dashboard;
+there is no public sign-up or in-app invite management. When you accept your
+invitation, Canta asks you to create and confirm a password before opening your
+workspace. Complete this step in the same browser where you opened the
+invitation email. You do not need to create an X or LinkedIn developer app.
+The Canta operator configures the OAuth apps once, and you connect your own
+social account by signing in with the provider and approving the requested
+permissions. Provider access, limits, and charges are managed by the provider
+and the Canta operator; Canta billing is not currently available.
 
 ---
 

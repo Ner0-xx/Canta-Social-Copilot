@@ -28,6 +28,7 @@ import { DirectMessagesWorkspace } from "./components/DirectMessagesWorkspace";
 import { OverviewWorkspace } from "./components/OverviewWorkspace";
 import { Brand } from "./components/Brand";
 import { Login } from "./components/Login";
+import { SetPassword } from "./components/SetPassword";
 import { useAuth } from "./components/auth-context";
 import { getSettings, getStrategy, saveSettings, saveStrategy } from "./lib/api";
 import {
@@ -60,7 +61,13 @@ export default function App() {
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(
     null,
   );
-  const { session, signOut } = useAuth();
+  const {
+    session,
+    signOut,
+    requiresPasswordSetup,
+    inviteError,
+    completePasswordSetup,
+  } = useAuth();
 
   useEffect(() => {
     if (!session) return;
@@ -128,8 +135,12 @@ export default function App() {
     }
   };
 
+  if (requiresPasswordSetup && session) {
+    return <SetPassword onComplete={completePasswordSetup} />;
+  }
+
   if (!session) {
-    return <Login />;
+    return <Login authError={inviteError} />;
   }
 
   if (loading) {
