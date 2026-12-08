@@ -11,6 +11,7 @@ from app.models import (
     ContentPillar,
     PlatformPublication,
     PublicationMetricSnapshot,
+    Workspace,
 )
 from app.services.weekly_report import build_weekly_report
 
@@ -76,6 +77,10 @@ def test_weekly_report_uses_recent_snapshot_updates_without_mixing_checkpoints()
     as_of = datetime(2026, 1, 8, 12)
 
     with Session(engine) as session:
+        workspace = Workspace(owner_user_id="weekly-test-user")
+        session.add(workspace)
+        session.commit()
+        session.info["workspace_id"] = workspace.id
         _publication_with_snapshot(
             session,
             as_of=as_of,
@@ -144,6 +149,10 @@ def test_weekly_report_explains_when_no_snapshots_were_updated():
     Base.metadata.create_all(engine)
 
     with Session(engine) as session:
+        workspace = Workspace(owner_user_id="weekly-empty-test-user")
+        session.add(workspace)
+        session.commit()
+        session.info["workspace_id"] = workspace.id
         report = build_weekly_report(session, datetime(2026, 1, 8, 12))
 
         assert report.total_impressions == 0

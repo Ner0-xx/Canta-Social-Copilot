@@ -18,9 +18,9 @@ router = APIRouter(tags=["settings"])
 
 
 def get_or_create_settings(session: Session) -> AppSettings:
-    settings = session.get(AppSettings, 1)
+    settings = session.scalar(select(AppSettings).limit(1))
     if settings is None:
-        settings = AppSettings(id=1, release_level="observe", publishing_enabled=False)
+        settings = AppSettings(release_level="observe", publishing_enabled=False)
         session.add(settings)
         session.commit()
         session.refresh(settings)
@@ -50,7 +50,7 @@ def update_settings(
         session,
         event_type="settings.updated",
         entity_type="app_settings",
-        entity_id="1",
+        entity_id=str(settings.id),
         summary="Release controls updated",
         details={
             "previous_release_level": previous_level,

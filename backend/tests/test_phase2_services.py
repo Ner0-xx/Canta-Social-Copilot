@@ -327,9 +327,50 @@ def test_draft_image_upload_falls_back_to_local_storage_with_status(
         "Supabase upload failed; redirecting to local storage. Image was saved locally."
     )
     saved_draft = response.json()
-    assert saved_draft["image_path"].startswith("/uploads/")
-    image_file = tmp_path / "data" / "uploads" / saved_draft["image_path"].split("/")[-1]
+    assert saved_draft["image_path"].startswith("local://")
+    workspace_id, filename = saved_draft["image_path"].removeprefix("local://").split("/")
+    image_file = tmp_path / "data" / "uploads" / workspace_id / filename
     assert image_file.read_bytes() == b"image-bytes"
+
+    image_response = client.get(f"/api/content/drafts/{draft['id']}/image")
+    assert image_response.status_code == 200
+    assert image_response.headers["content-type"] == "image/png"
+    assert image_response.headers["cache-control"] == "private, no-store"
+    assert image_response.content == b"image-bytes"
+
+    wrong_workspace_path = f"local://another-workspace/{filename}"
+    client.put(
+        f"/api/content/drafts/{draft['id']}",
+        json={"image_path": wrong_workspace_path},
+    )
+    assert client.get(f"/api/content/drafts/{draft['id']}/image").status_code == 404
+
+    from app.services import draft_image
+
+    downloaded_paths = []
+
+    class PrivateStorage:
+        def from_(self, _bucket):
+            return self
+
+        def download(self, path):
+            downloaded_paths.append(path)
+            return b"private-cloud-image"
+
+    class PrivateSupabase:
+        storage = PrivateStorage()
+
+    monkeypatch.setattr(draft_image, "get_supabase", lambda: PrivateSupabase())
+    private_path = f"supabase://{workspace_id}/cloud-image.png"
+    client.put(
+        f"/api/content/drafts/{draft['id']}",
+        json={"image_path": private_path},
+    )
+    private_image = client.get(f"/api/content/drafts/{draft['id']}/image")
+    assert private_image.status_code == 200
+    assert private_image.headers["content-type"] == "image/png"
+    assert private_image.content == b"private-cloud-image"
+    assert downloaded_paths == [f"{workspace_id}/cloud-image.png"]
 
 
 def test_idea_generation_requires_ai_and_requests_five_ideas(monkeypatch):

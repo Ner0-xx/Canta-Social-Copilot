@@ -3,6 +3,7 @@ import logging
 from datetime import datetime
 
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -16,7 +17,8 @@ from app.models import (
 from app.policy import ActionType, PolicyContext, ReleaseLevel, evaluate_action
 from app.services.audit import record_audit_event
 from app.services.linkedin import LinkedInService
-from app.services.x_oauth import needs_x_token_refresh, refresh_x_connection
+from app.services.token_crypto import decrypt_token
+from app.services.x_oauth import get_valid_x_access_token
 from app.services.x_service import XService
 
 logger = logging.getLogger(__name__)
@@ -33,7 +35,7 @@ class PublisherService:
             self._fail_job(job, session, "Draft not found.")
             return
 
-        settings = session.get(AppSettings, 1) or AppSettings()
+        settings = session.scalar(select(AppSettings).limit(1)) or AppSettings()
         release_level = ReleaseLevel.parse(settings.release_level)
 
         context = PolicyContext(
@@ -48,25 +50,6 @@ class PublisherService:
         if not decision.allowed:
             self._fail_job(job, session, f"Policy block: {decision.reason}")
             return
-
-        if job.platform == "x":
-            connection = (
-                session.query(OAuthConnection)
-                .filter_by(platform="x")
-                .with_for_update()
-                .first()
-            )
-            if connection and needs_x_token_refresh(connection):
-                try:
-                    asyncio.run(refresh_x_connection(connection, session))
-                except Exception as exc:
-                    logger.warning("Unable to refresh X token before publishing: %s", exc)
-                    self._fail_job(
-                        job,
-                        session,
-                        "X token refresh failed. Reconnect the X account and retry.",
-                    )
-                    return
 
         idempotency_key = f"publish_job_{job.id}_v{draft.version}"
         
@@ -99,12 +82,17 @@ class PublisherService:
                 if job.platform == "linkedin":
                     svc = LinkedInService()
                     platform_post_id = asyncio.run(
-                        svc.publish_post(conn.encrypted_tokens, draft.body, draft.image_path)
+                        svc.publish_post(
+                            decrypt_token(conn.encrypted_tokens),
+                            draft.body,
+                            draft.image_path,
+                        )
                     )
                 elif job.platform == "x":
                     svc = XService()
+                    access_token = asyncio.run(get_valid_x_access_token(conn, session))
                     platform_post_id = asyncio.run(
-                        svc.publish_post(conn.encrypted_tokens, draft.body, draft.image_path)
+                        svc.publish_post(access_token, draft.body, draft.image_path)
                     )
                     
                 logger.info(f"Published draft {draft.id} to {job.platform}: {platform_post_id}")

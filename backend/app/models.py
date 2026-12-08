@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import uuid4
 
 from sqlalchemy import (
     JSON,
@@ -17,10 +18,42 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
 
-class AppSettings(Base):
-    __tablename__ = "app_settings"
+class Workspace(Base):
+    __tablename__ = "workspaces"
+    __table_args__ = (
+        UniqueConstraint("owner_user_id", name="uq_workspaces_owner_user_id"),
+    )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    owner_user_id: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class WorkspaceMixin:
+    __workspace_scoped__ = True
+
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id"), nullable=False, index=True
+    )
+
+
+class OAuthAuthorizationState(Base):
+    __tablename__ = "oauth_authorization_states"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    platform: Mapped[str] = mapped_column(String(32))
+    encrypted_pkce_verifier: Mapped[str | None] = mapped_column(Text, nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class AppSettings(WorkspaceMixin, Base):
+    __tablename__ = "app_settings"
+    __table_args__ = (UniqueConstraint("workspace_id", name="uq_app_settings_workspace"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     release_level: Mapped[str] = mapped_column(String(32), default="observe")
     publishing_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
@@ -29,10 +62,11 @@ class AppSettings(Base):
     )
 
 
-class BrandProfile(Base):
+class BrandProfile(WorkspaceMixin, Base):
     __tablename__ = "brand_profiles"
+    __table_args__ = (UniqueConstraint("workspace_id", name="uq_brand_profiles_workspace"),)
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     display_name: Mapped[str] = mapped_column(String(120), default="")
     account_purpose: Mapped[str] = mapped_column(Text, default="")
     biography: Mapped[str] = mapped_column(Text, default="")
@@ -47,10 +81,11 @@ class BrandProfile(Base):
     )
 
 
-class VoiceProfile(Base):
+class VoiceProfile(WorkspaceMixin, Base):
     __tablename__ = "voice_profiles"
+    __table_args__ = (UniqueConstraint("workspace_id", name="uq_voice_profiles_workspace"),)
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     tone: Mapped[list[str]] = mapped_column(JSON, default=list)
     preferred_vocabulary: Mapped[list[str]] = mapped_column(JSON, default=list)
     avoided_vocabulary: Mapped[list[str]] = mapped_column(JSON, default=list)
@@ -63,7 +98,7 @@ class VoiceProfile(Base):
     )
 
 
-class AudienceSegment(Base):
+class AudienceSegment(WorkspaceMixin, Base):
     __tablename__ = "audience_segments"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -75,7 +110,7 @@ class AudienceSegment(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class ContentPillar(Base):
+class ContentPillar(WorkspaceMixin, Base):
     __tablename__ = "content_pillars"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -86,7 +121,7 @@ class ContentPillar(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class AuditEvent(Base):
+class AuditEvent(WorkspaceMixin, Base):
     __tablename__ = "audit_events"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -98,8 +133,11 @@ class AuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
 
 
-class PlatformActionRecord(Base):
+class PlatformActionRecord(WorkspaceMixin, Base):
     __tablename__ = "platform_action_records"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "idempotency_key", name="uq_action_workspace_idempotency"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     platform: Mapped[str] = mapped_column(String(32))
@@ -107,11 +145,11 @@ class PlatformActionRecord(Base):
     content_id: Mapped[int | None] = mapped_column(ForeignKey("posts.id"), nullable=True)
     policy_decision: Mapped[str] = mapped_column(String(32))
     policy_reason: Mapped[str] = mapped_column(String(500))
-    idempotency_key: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class Source(Base):
+class Source(WorkspaceMixin, Base):
     __tablename__ = "sources"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -126,8 +164,13 @@ class Source(Base):
     )
 
 
-class SourceItem(Base):
+class SourceItem(WorkspaceMixin, Base):
     __tablename__ = "source_items"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "content_hash", name="uq_source_item_workspace_hash"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     source_id: Mapped[int | None] = mapped_column(ForeignKey("sources.id"), nullable=True)
@@ -136,12 +179,12 @@ class SourceItem(Base):
     url: Mapped[str] = mapped_column(String(500), default="")
     content: Mapped[str] = mapped_column(Text, default="")
     canonical_url: Mapped[str] = mapped_column(String(500), default="")
-    content_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, default="")
+    content_hash: Mapped[str] = mapped_column(String(64), default="")
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     ingested_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class ContentIdea(Base):
+class ContentIdea(WorkspaceMixin, Base):
     __tablename__ = "content_ideas"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -162,7 +205,7 @@ class ContentIdea(Base):
     )
 
 
-class ContentDraft(Base):
+class ContentDraft(WorkspaceMixin, Base):
     __tablename__ = "content_drafts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -187,7 +230,7 @@ class ContentDraft(Base):
     )
 
 
-class Post(Base):
+class Post(WorkspaceMixin, Base):
     __tablename__ = "posts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -199,7 +242,7 @@ class Post(Base):
     )
 
 
-class ScheduledJob(Base):
+class ScheduledJob(WorkspaceMixin, Base):
     __tablename__ = "scheduled_jobs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -211,7 +254,7 @@ class ScheduledJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class PlatformPublication(Base):
+class PlatformPublication(WorkspaceMixin, Base):
     __tablename__ = "platform_publications"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -223,7 +266,7 @@ class PlatformPublication(Base):
     published_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class PublicationMetricSnapshot(Base):
+class PublicationMetricSnapshot(WorkspaceMixin, Base):
     __tablename__ = "publication_metric_snapshots"
     __table_args__ = (
         UniqueConstraint(
@@ -245,8 +288,11 @@ class PublicationMetricSnapshot(Base):
     is_late: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class OAuthConnection(Base):
+class OAuthConnection(WorkspaceMixin, Base):
     __tablename__ = "oauth_connections"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "platform", name="uq_oauth_workspace_platform"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     platform: Mapped[str] = mapped_column(String(32), index=True)
@@ -258,7 +304,7 @@ class OAuthConnection(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class MetricImport(Base):
+class MetricImport(WorkspaceMixin, Base):
     __tablename__ = "metric_imports"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -268,7 +314,7 @@ class MetricImport(Base):
     imported_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class PostMetric(Base):
+class PostMetric(WorkspaceMixin, Base):
     __tablename__ = "post_metrics"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -283,7 +329,7 @@ class PostMetric(Base):
     imported_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class AABExperiment(Base):
+class AABExperiment(WorkspaceMixin, Base):
     __tablename__ = "aab_experiments"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -295,7 +341,7 @@ class AABExperiment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class WeeklyReport(Base):
+class WeeklyReport(WorkspaceMixin, Base):
     __tablename__ = "weekly_reports"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

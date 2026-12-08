@@ -11,7 +11,8 @@ def _fernet() -> Fernet:
     key = get_settings().x_refresh_token_encryption_key
     if not key:
         raise TokenEncryptionError(
-            "X refresh-token encryption is not configured. Set X_REFRESH_TOKEN_ENCRYPTION_KEY."
+            "Social-token encryption is not configured. "
+            "Set X_REFRESH_TOKEN_ENCRYPTION_KEY."
         )
     try:
         return Fernet(key.encode("ascii"))
@@ -21,14 +22,22 @@ def _fernet() -> Fernet:
         ) from exc
 
 
-def encrypt_refresh_token(token: str) -> str:
+def encrypt_token(token: str) -> str:
     return _fernet().encrypt(token.encode("utf-8")).decode("ascii")
 
 
-def decrypt_refresh_token(token: str) -> str:
+def decrypt_token(token: str) -> str:
     try:
         return _fernet().decrypt(token.encode("ascii")).decode("utf-8")
     except (InvalidToken, UnicodeEncodeError, UnicodeDecodeError) as exc:
         raise TokenEncryptionError(
-            "Unable to decrypt the saved X refresh token. Check the configured encryption key."
+            "Unable to decrypt a saved social token. Check the configured encryption key."
         ) from exc
+
+
+def encrypt_refresh_token(token: str) -> str:
+    return encrypt_token(token)
+
+
+def decrypt_refresh_token(token: str) -> str:
+    return decrypt_token(token)

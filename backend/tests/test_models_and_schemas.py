@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.db import Base
 from app.models import (
+    ContentDraft,
+    ContentIdea,
     MetricImport,
     OAuthConnection,
     PlatformPublication,
@@ -12,6 +14,7 @@ from app.models import (
     ScheduledJob,
     Source,
     SourceItem,
+    Workspace,
 )
 from app.schemas import (
     OAuthConnectionData,
@@ -29,6 +32,10 @@ def test_session():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
+        workspace = Workspace(owner_user_id="model-test-user")
+        session.add(workspace)
+        session.commit()
+        session.info["workspace_id"] = workspace.id
         yield session
 
 
@@ -61,8 +68,15 @@ def test_source_and_source_item_models(test_session: Session):
 
 
 def test_workflow_extended_models(test_session: Session):
+    idea = ContentIdea(title="Model test idea")
+    test_session.add(idea)
+    test_session.flush()
+    draft = ContentDraft(idea_id=idea.id, platform="linkedin", title="Model test draft")
+    test_session.add(draft)
+    test_session.flush()
+
     job = ScheduledJob(
-        draft_id=1,
+        draft_id=draft.id,
         platform="linkedin",
         scheduled_at=datetime.datetime.now(),
         status="pending",
@@ -70,7 +84,7 @@ def test_workflow_extended_models(test_session: Session):
     test_session.add(job)
 
     pub = PlatformPublication(
-        draft_id=1,
+        draft_id=draft.id,
         platform="linkedin",
         platform_post_id="urn:li:share:123",
         platform_post_url="https://linkedin.com/feed/update/urn:li:share:123",

@@ -14,6 +14,7 @@ from app.models import (
 from app.routers import content as content_router
 from app.routers import engagement_api
 from app.services.linkedin import LINKEDIN_API_VERSION, LinkedInService
+from app.services.token_crypto import encrypt_token
 from app.services.x_service import XAPIError, XService
 
 
@@ -24,7 +25,7 @@ def _connection(client, platform: str) -> None:
         OAuthConnection(
             platform=platform,
             account_name="connected-account",
-            encrypted_tokens="access-token",
+            encrypted_tokens=encrypt_token("access-token"),
         )
     )
     session.commit()
@@ -220,7 +221,7 @@ def test_manual_publish_calls_the_selected_provider(client, monkeypatch, platfor
         OAuthConnection(
             platform=platform,
             account_name="connected-account",
-            encrypted_tokens="access-token",
+            encrypted_tokens=encrypt_token("access-token"),
         )
     )
     idea = ContentIdea(title="Publish test", summary="Test post", source_type="note")

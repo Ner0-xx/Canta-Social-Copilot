@@ -6,10 +6,15 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db import Base, get_db
-from app.models import OAuthConnection
+from app.models import OAuthConnection, Workspace
 from app.routers import oauth as oauth_router
 from app.services import token_crypto
-from app.services.token_crypto import decrypt_refresh_token, encrypt_refresh_token
+from app.services.token_crypto import (
+    decrypt_refresh_token,
+    decrypt_token,
+    encrypt_refresh_token,
+    encrypt_token,
+)
 from app.services.x_oauth import needs_x_token_refresh, refresh_x_connection
 from app.services.x_service import XService
 
@@ -61,10 +66,14 @@ def test_refresh_x_connection_saves_rotated_tokens_and_expiry(monkeypatch):
             }
 
     with Session(engine) as session:
+        workspace = Workspace(owner_user_id="oauth-test-user")
+        session.add(workspace)
+        session.commit()
+        session.info["workspace_id"] = workspace.id
         connection = OAuthConnection(
             platform="x",
             account_name="test-account",
-            encrypted_tokens="old-access",
+            encrypted_tokens=encrypt_token("old-access"),
             encrypted_refresh_token=encrypt_refresh_token("current-refresh"),
             expires_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=1),
         )
@@ -76,7 +85,7 @@ def test_refresh_x_connection_saves_rotated_tokens_and_expiry(monkeypatch):
         )
 
         assert refreshed is True
-        assert connection.encrypted_tokens == "new-access"
+        assert decrypt_token(connection.encrypted_tokens) == "new-access"
         assert decrypt_refresh_token(connection.encrypted_refresh_token) == "rotated-refresh"
         assert connection.expires_at > datetime.now(UTC).replace(tzinfo=None)
 

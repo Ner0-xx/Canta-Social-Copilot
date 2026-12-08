@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 from app.models import OAuthConnection
 from app.services.token_crypto import (
     TokenEncryptionError,
+    decrypt_token,
     decrypt_refresh_token,
+    encrypt_token,
     encrypt_refresh_token,
 )
 from app.services.x_service import XService
@@ -14,7 +16,9 @@ REFRESH_EARLY_SECONDS = 300
 
 
 class XCredentialError(ValueError):
-    pass
+    def __init__(self, message: str, status_code: int = 401):
+        super().__init__(message)
+        self.status_code = status_code
 
 
 def needs_x_token_refresh(connection: OAuthConnection, now: datetime | None = None) -> bool:
@@ -30,11 +34,16 @@ async def get_valid_x_access_token(connection: OAuthConnection, session: Session
     try:
         if needs_x_token_refresh(connection):
             await refresh_x_connection(connection, session)
-    except (TokenEncryptionError, ValueError) as exc:
+    except TokenEncryptionError as exc:
+        raise XCredentialError(str(exc), status_code=503) from exc
+    except ValueError as exc:
         raise XCredentialError(str(exc)) from exc
     if connection.expires_at and connection.expires_at <= datetime.now(UTC).replace(tzinfo=None):
         raise XCredentialError("The X access token has expired. Reconnect the X account.")
-    return connection.encrypted_tokens
+    try:
+        return decrypt_token(connection.encrypted_tokens)
+    except TokenEncryptionError as exc:
+        raise XCredentialError(str(exc), status_code=503) from exc
 
 
 async def refresh_x_connection(
@@ -59,7 +68,7 @@ async def refresh_x_connection(
         raise XCredentialError("X did not return a valid access-token lifetime.")
 
     rotated_refresh_token = token_data.get("refresh_token")
-    connection.encrypted_tokens = access_token
+    connection.encrypted_tokens = encrypt_token(access_token)
     if rotated_refresh_token:
         connection.encrypted_refresh_token = encrypt_refresh_token(rotated_refresh_token)
     connection.expires_at = datetime.now(UTC).replace(tzinfo=None) + timedelta(

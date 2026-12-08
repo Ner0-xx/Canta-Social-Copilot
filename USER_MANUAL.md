@@ -29,9 +29,23 @@ Before using the app fully, make sure you have:
 
 - a Supabase project
 - a Groq API key
-- a LinkedIn OAuth app configured, if you want LinkedIn connection
-- an X OAuth app configured, if you want X connection
+- the Canta operator's X and/or LinkedIn OAuth integration configured, if you want to connect those platforms
 - a backend running locally or on Render
+
+### Private workspaces and invitations
+
+Canta creates a private workspace for each invited user. Your drafts, strategy,
+sources, settings, scheduled posts, analytics, and social tokens belong to your
+workspace; workspaces are not shared with other users. Each workspace can
+connect one X account and one LinkedIn account.
+
+Canta is invite-only. The operator controls invitations in Supabase Dashboard;
+there is no public sign-up or in-app invite flow. You do not need to create an
+X or LinkedIn developer app. The Canta operator configures the OAuth apps once,
+and you connect your own social account by signing in with the provider and
+approving the requested permissions. Provider access, limits, and charges are
+managed by the provider and the Canta operator; Canta billing is not currently
+available.
 
 ---
 
@@ -184,6 +198,14 @@ You can:
 - review callback results and errors
 
 Disconnecting removes that platform's saved connection from this app; it does not delete or change your social account.
+
+### Draft image privacy
+
+Uploaded images are stored in the operator-configured private `images` bucket
+when durable Supabase Storage is available. The app loads previews through an
+authenticated endpoint and checks that the image belongs to your workspace.
+Local storage fallback may be temporary on hosted services; avoid relying on it
+for long-term image storage.
 
 ---
 

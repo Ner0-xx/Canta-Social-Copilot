@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import OAuthConnection
 from app.services.llm import LLMService
-from app.services.x_oauth import get_valid_x_access_token
+from app.services.x_oauth import XCredentialError, get_valid_x_access_token
 from app.services.x_service import XAPIError, XService
 
 logger = logging.getLogger(__name__)
@@ -45,6 +45,8 @@ def _translate_x_error(exc: Exception) -> HTTPException:
             status_code=502,
             detail="Could not reach the X API. Try again shortly.",
         )
+    if isinstance(exc, XCredentialError):
+        return HTTPException(status_code=exc.status_code, detail=str(exc))
     if isinstance(exc, ValueError):
         return HTTPException(status_code=401, detail=str(exc))
     raise exc

@@ -167,11 +167,44 @@ Before deploying OAuth refresh-token support, set `X_REFRESH_TOKEN_ENCRYPTION_KE
 
 The backend verifies Supabase access tokens with the project's published ES256 signing keys. Set `SUPABASE_URL` to the same Supabase project used by the frontend. `SUPABASE_JWKS_URL` is normally left blank so the backend derives the project's JWKS endpoint. When deploying this change, remove the obsolete `SUPABASE_JWT_SECRET` variable from Render, set or confirm `SUPABASE_URL`, and redeploy the backend. No frontend auth environment variable changes are required.
 
+### Multi-user workspaces
+
+Each authenticated Supabase user gets a private Canta workspace. User data and
+social connections are scoped to that workspace; the initial product supports
+one X and one LinkedIn connection per user, with no shared/team workspaces.
+OAuth app credentials (`X_CLIENT_ID`/`X_CLIENT_SECRET` and
+`LINKEDIN_CLIENT_ID`/`LINKEDIN_CLIENT_SECRET`) belong to the Canta operator and
+are configured once on the backend. Invited users authorize their own social
+accounts through the provider consent screen; they do not create developer
+apps. Provider app approval, permissions, quotas, and provider-side charges
+remain the operator's responsibility.
+
+Access is invite-only: disable public sign-ups in Supabase Auth and invite
+people through the Supabase Dashboard. Canta does not currently provide an
+in-app invite or billing system.
+
+Before deploying the workspace migration, take and verify a PostgreSQL backup
+and test the upgrade against a staging copy. Find the existing owner's UUID in
+Supabase Dashboard → **Authentication → Users**, set it as
+`CANTA_LEGACY_OWNER_USER_ID`, and keep the existing
+`X_REFRESH_TOKEN_ENCRYPTION_KEY` unchanged and backed up. From `backend`, run
+`alembic upgrade head` against the intended database. The migration assigns
+existing records to that owner's workspace and encrypts any legacy social
+tokens. Remove `CANTA_LEGACY_OWNER_USER_ID` after a successful upgrade. This
+migration is intentionally not reversible because a downgrade would merge
+private user data and decrypt credentials.
+
+The migration enables and forces PostgreSQL row-level security, while the
+backend also scopes ORM access by workspace. Verify the deployed database role
+and PostgreSQL policy behavior in staging; RLS is not an effective boundary if
+the runtime role can bypass it. Do not apply this migration to production until
+the owner UUID, stable encryption key, and tested backup are confirmed.
+
 ### Supabase image storage
 
-Draft image uploads use the Supabase Storage bucket named `images` when configured. In the Supabase Dashboard, select the project matching the backend's `SUPABASE_URL`, open **Storage**, and create a bucket named exactly `images`. Set it to **Public** because Canta saves a public image URL and later downloads that image for publishing. Configure the bucket's file-size and allowed MIME-type limits to match the images you want to upload.
+Draft images are private. In the Supabase Dashboard, select the project matching the backend's `SUPABASE_URL`, open **Storage**, and create a bucket named exactly `images`. Keep the bucket **Private** and configure its file-size and allowed MIME-type limits. The backend reads and writes images through the Supabase Storage API; Canta serves previews from an authenticated, workspace-checked endpoint rather than exposing public image URLs.
 
-For reliable server-side uploads, add the project's **service role key** as `SUPABASE_SERVICE_ROLE_KEY` in the backend environment and redeploy. It bypasses Storage row-level security (RLS), so keep it only in the trusted backend environment; never put it in a `VITE_` variable or frontend code. The normal `SUPABASE_KEY` remains the anon/public key used by the app. If you use only that anon key for Storage, Storage RLS must explicitly permit the backend's `anon` role to insert into `images`; an `authenticated`-only policy will not work because the backend Storage client does not forward the user's Supabase access token. Avoid a broad anonymous upload policy on a public project. A failed Supabase upload now falls back to Render's local `data/uploads` storage and the frontend reports that fallback. Render's local filesystem may be ephemeral, so the fallback is for continuity and diagnosis, not durable storage.
+For durable private image storage, set the project's **service role key** as `SUPABASE_SERVICE_ROLE_KEY` in the backend environment. It bypasses Storage RLS, so keep it only in the trusted backend environment; never put it in a `VITE_` variable or frontend code. Do not add a public read policy or broad anonymous upload policy. If Supabase Storage is unavailable, the backend falls back to workspace-specific local `data/uploads` folders and the frontend reports that fallback. Render's local filesystem may be ephemeral, so this is for continuity and diagnosis, not durable storage.
 
 ## 🛡️ Safety Model
 

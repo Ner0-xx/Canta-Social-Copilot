@@ -1,7 +1,7 @@
 import logging
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
@@ -68,25 +68,34 @@ async def sync_source_items(session: Session, source: Source) -> list[SourceItem
 
 async def sync_all_active_sources() -> None:
     logger.info("Starting scheduled source synchronization")
-    with SessionLocal() as session:
-        source_ids = session.scalars(
-            select(Source.id)
-            .where(Source.status.in_(("active", "error")))
-            .order_by(Source.id)
-        ).all()
+    with SessionLocal() as bootstrap_session:
+        bootstrap_session.info["is_worker"] = True
+        workspace_ids = bootstrap_session.connection().execute(
+            text("SELECT id FROM workspaces ORDER BY id")
+        ).scalars().all()
 
-        for source_id in source_ids:
-            source = session.get(Source, source_id)
-            if source is None:
-                continue
-            try:
-                items = await sync_source_items(session, source)
-                logger.info(
-                    "Scheduled sync completed for source %s (%s items available)",
-                    source.id,
-                    len(items),
-                )
-            except Exception:
-                logger.exception("Scheduled sync failed for source %s", source_id)
+    for workspace_id in workspace_ids:
+        with SessionLocal() as session:
+            session.info["workspace_id"] = workspace_id
+            session.info["is_worker"] = True
+            source_ids = session.scalars(
+                select(Source.id)
+                .where(Source.status.in_(("active", "error")))
+                .order_by(Source.id)
+            ).all()
+
+            for source_id in source_ids:
+                source = session.get(Source, source_id)
+                if source is None:
+                    continue
+                try:
+                    items = await sync_source_items(session, source)
+                    logger.info(
+                        "Scheduled sync completed for source %s (%s items available)",
+                        source.id,
+                        len(items),
+                    )
+                except Exception:
+                    logger.exception("Scheduled sync failed for source %s", source_id)
 
     logger.info("Finished scheduled source synchronization")

@@ -10,10 +10,46 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CalendarDays, Send } from "lucide-react";
-import { checkDraftQuality, getDrafts, updateDraftStatus, scheduleDraft, publishManual, confirmManualXPublication, updateDraft, uploadDraftImage, getExperiments, deleteDraft } from "../lib/api";
+import { checkDraftQuality, getDrafts, getDraftImage, updateDraftStatus, scheduleDraft, publishManual, confirmManualXPublication, updateDraft, uploadDraftImage, getExperiments, deleteDraft } from "../lib/api";
 import type { ContentDraftData, AABExperimentData } from "../types";
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+function DraftImagePreview({ draftId }: { draftId: number }) {
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    void getDraftImage(draftId)
+      .then((image) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(image);
+        setImageUrl(objectUrl);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [draftId]);
+
+  if (failed) {
+    return <p role="status" className="p-3 text-sm">Image preview unavailable.</p>;
+  }
+  if (!imageUrl) {
+    return <p role="status" className="p-3 text-sm">Loading private image...</p>;
+  }
+  return (
+    <img
+      src={imageUrl}
+      alt="Draft attachment"
+      className="w-full object-cover max-h-64"
+    />
+  );
+}
 
 export function ContentWorkspace() {
   const [drafts, setDrafts] = useState<ContentDraftData[]>([]);
@@ -323,11 +359,7 @@ export function ContentWorkspace() {
                     )}
                     {draft.image_path && (
                       <div className="mt-4 mb-2 rounded-lg overflow-hidden border border-gray-200">
-                        <img 
-                          src={`${API_BASE_URL}${draft.image_path}`} 
-                          alt="Draft attachment" 
-                          className="w-full object-cover max-h-64"
-                        />
+                        <DraftImagePreview draftId={draft.id} />
                       </div>
                     )}
                     <button 

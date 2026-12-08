@@ -1,8 +1,6 @@
 import asyncio
 import logging
-import os
 import re
-import shutil
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -37,10 +35,11 @@ from app.schemas import (
 )
 from app.services.audit import record_audit_event
 from app.services.content_intelligence import build_performance_context
-from app.services.draft_image import DraftImageError
+from app.services.draft_image import DraftImageError, load_draft_image
 from app.services.linkedin import LinkedInService
 from app.services.llm import LLMGenerationError, LLMService
 from app.services.quality import evaluate_draft_quality
+from app.services.token_crypto import TokenEncryptionError, decrypt_token
 from app.services.x_oauth import XCredentialError, get_valid_x_access_token
 from app.services.x_service import XAPIError, XService
 from app.supabase_client import get_supabase
@@ -457,15 +456,23 @@ def update_draft(
 async def upload_draft_image(
     draft_id: int,
     response: Response,
-    file: UploadFile = File(...),
-    session: Session = Depends(get_db),
+    file: Annotated[UploadFile, File(...)],
+    session: Annotated[Session, Depends(get_db)],
 ) -> ContentDraft:
     draft = session.get(ContentDraft, draft_id)
     if draft is None:
         raise HTTPException(status_code=404, detail="Draft not found")
 
-    ext = os.path.splitext(file.filename)[1] if file.filename else ".jpg"
+    allowed_extensions = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in allowed_extensions:
+        raise HTTPException(
+            status_code=415,
+            detail="Upload a JPEG, PNG, GIF, or WebP image.",
+        )
     filename = f"{uuid.uuid4()}{ext}"
+    workspace_id = session.info["workspace_id"]
+    storage_path = f"{workspace_id}/{filename}"
     file_bytes = await file.read()
     storage_mode = "supabase"
     storage_notice = "Image uploaded to Supabase."
@@ -484,11 +491,11 @@ async def upload_draft_image(
     if supabase:
         try:
             supabase.storage.from_("images").upload(
-                path=filename,
+                path=storage_path,
                 file=file_bytes,
                 file_options={"content-type": file.content_type},
             )
-            draft.image_path = supabase.storage.from_("images").get_public_url(filename)
+            draft.image_path = f"supabase://{storage_path}"
         except Exception:
             logger.exception(
                 "Supabase image upload failed for draft %s; falling back to local storage.",
@@ -507,17 +514,17 @@ async def upload_draft_image(
             )
 
     if storage_mode != "supabase":
-        os.makedirs("data/uploads", exist_ok=True)
-        filepath = os.path.join("data/uploads", filename)
+        filepath = Path("data/uploads") / workspace_id / filename
         try:
-            await asyncio.to_thread(Path(filepath).write_bytes, file_bytes)
+            await asyncio.to_thread(filepath.parent.mkdir, parents=True, exist_ok=True)
+            await asyncio.to_thread(filepath.write_bytes, file_bytes)
         except OSError as exc:
             logger.exception("Could not save draft image to local storage.")
             raise HTTPException(
                 status_code=500,
                 detail="Image upload failed and the local-storage fallback could not save it.",
             ) from exc
-        draft.image_path = f"/uploads/{filename}"
+        draft.image_path = f"local://{storage_path}"
 
     response.headers["X-Image-Storage"] = storage_mode
     response.headers["X-Image-Notice"] = storage_notice
@@ -533,6 +540,30 @@ async def upload_draft_image(
     session.commit()
     session.refresh(draft)
     return draft
+
+
+@router.get("/drafts/{draft_id}/image")
+async def read_draft_image(
+    draft_id: int,
+    session: Annotated[Session, Depends(get_db)],
+) -> Response:
+    draft = session.get(ContentDraft, draft_id)
+    if draft is None or not draft.image_path:
+        raise HTTPException(status_code=404, detail="Draft image not found.")
+
+    try:
+        image_bytes, _filename, content_type = await load_draft_image(
+            draft.image_path,
+            expected_workspace_id=draft.workspace_id,
+        )
+    except DraftImageError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    return Response(
+        content=image_bytes,
+        media_type=content_type,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/drafts/{draft_id}/publish-manual", response_model=ContentDraftData)
@@ -555,8 +586,8 @@ def publish_manual(
             detail="Manual publishing is supported only for X and LinkedIn.",
         )
 
-    settings = session.get(AppSettings, 1) or AppSettings(
-        id=1, release_level="observe", publishing_enabled=False
+    settings = session.scalar(select(AppSettings).limit(1)) or AppSettings(
+        release_level="observe", publishing_enabled=False
     )
     connection = session.query(OAuthConnection).filter_by(platform=draft.platform).first()
     if not connection or not connection.encrypted_tokens:
@@ -596,7 +627,9 @@ def publish_manual(
                 )
             platform_post_id = asyncio.run(
                 LinkedInService().publish_post(
-                    connection.encrypted_tokens, draft.body, draft.image_path
+                    decrypt_token(connection.encrypted_tokens),
+                    draft.body,
+                    draft.image_path,
                 )
             )
     except XAPIError as exc:
@@ -616,7 +649,9 @@ def publish_manual(
             detail=f"Could not reach {draft.platform.capitalize()}. Try again shortly.",
         ) from exc
     except XCredentialError as exc:
-        raise HTTPException(status_code=401, detail=str(exc)) from exc
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except TokenEncryptionError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except DraftImageError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
@@ -712,8 +747,8 @@ def confirm_x_manual_publication(
             detail="This X post is already linked to a publication.",
         )
     canonical_url = f"https://x.com/i/status/{post_id}"
-    settings = session.get(AppSettings, 1) or AppSettings(
-        id=1, release_level="observe", publishing_enabled=False
+    settings = session.scalar(select(AppSettings).limit(1)) or AppSettings(
+        release_level="observe", publishing_enabled=False
     )
     decision = evaluate_action(
         ActionType.PREPARE_MANUAL_PUBLISH,

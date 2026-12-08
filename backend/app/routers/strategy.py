@@ -17,9 +17,9 @@ router = APIRouter(prefix="/strategy", tags=["strategy"])
 
 
 def _get_or_create(session: Session, model: type[BrandProfile] | type[VoiceProfile]):
-    instance = session.get(model, 1)
+    instance = session.scalar(select(model).limit(1))
     if instance is None:
-        instance = model(id=1)
+        instance = model()
         session.add(instance)
         session.flush()
     return instance

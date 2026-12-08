@@ -65,7 +65,7 @@ def create_scheduled_job(payload: ScheduledJobCreate, session: Session = Depends
         process_scheduled_job,
         "date",
         run_date=run_date,
-        args=[job.id],
+        args=[job.id, session.info["workspace_id"]],
         id=f"job_{job.id}",
         replace_existing=True
     )

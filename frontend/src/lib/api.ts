@@ -226,6 +226,29 @@ export async function uploadDraftImage(
   return result;
 }
 
+export async function getDraftImage(draftId: number): Promise<Blob> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) {
+    throw new Error("Sign in again to view this draft image.");
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/content/drafts/${draftId}/image`,
+    { headers: { Authorization: `Bearer ${session.access_token}` } },
+  );
+  if (!response.ok) {
+    let message = `Could not load the draft image (HTTP ${response.status}).`;
+    try {
+      const body = await response.json() as { detail?: string };
+      if (body.detail) message = body.detail;
+    } catch {
+      // Keep the explicit HTTP error if the response isn't JSON.
+    }
+    throw new Error(message);
+  }
+  return response.blob();
+}
+
 export function publishManual(draftId: number): Promise<ContentDraftData> {
   return request<ContentDraftData>(`/api/content/drafts/${draftId}/publish-manual`, {
     method: "POST",
@@ -278,8 +301,12 @@ export function disconnectOAuth(platform: string): Promise<{ disconnected: boole
   });
 }
 
-export function connectOAuth(platform: string): void {
-  window.location.href = `${API_BASE_URL}/api/oauth/${platform}/login`;
+export async function connectOAuth(platform: string): Promise<string> {
+  const result = await request<{ authorization_url: string }>(
+    `/api/oauth/${platform}/login`,
+    { method: "POST" },
+  );
+  return result.authorization_url;
 }
 
 export function getExperiments(): Promise<AABExperimentData[]> {

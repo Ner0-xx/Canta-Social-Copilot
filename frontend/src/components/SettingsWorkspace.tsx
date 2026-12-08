@@ -12,6 +12,7 @@ export function SettingsWorkspace() {
   const [refreshingStatus, setRefreshingStatus] = useState(false);
   const [statusError, setStatusError] = useState(false);
   const [disconnectingPlatform, setDisconnectingPlatform] = useState<Platform | null>(null);
+  const [connectingPlatform, setConnectingPlatform] = useState<Platform | null>(null);
   const [refreshingX, setRefreshingX] = useState(false);
   const [urlMessage, setUrlMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -52,6 +53,21 @@ export function SettingsWorkspace() {
       });
     } finally {
       setDisconnectingPlatform(null);
+    }
+  };
+
+  const handleConnect = async (platform: Platform) => {
+    setConnectingPlatform(platform);
+    setUrlMessage(null);
+    try {
+      const authorizationUrl = await connectOAuth(platform);
+      window.location.assign(authorizationUrl);
+    } catch (err) {
+      setUrlMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not start account authorization.",
+      });
+      setConnectingPlatform(null);
     }
   };
 
@@ -247,8 +263,8 @@ export function SettingsWorkspace() {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => connectOAuth("x")}
-                            disabled={disconnectingPlatform !== null}
+                            onClick={() => void handleConnect("x")}
+                            disabled={disconnectingPlatform !== null || connectingPlatform !== null}
                             className="settings-connect-button x"
                           >
                             Reconnect X
@@ -268,10 +284,11 @@ export function SettingsWorkspace() {
                   ) : statusUnavailable ? null : (
                     <button
                       type="button"
-                      onClick={() => connectOAuth(platform)}
+                      onClick={() => void handleConnect(platform)}
+                      disabled={connectingPlatform !== null || disconnectingPlatform !== null}
                       className={`settings-connect-button ${platform}`}
                     >
-                      Connect account
+                      {connectingPlatform === platform ? "Connecting..." : "Connect account"}
                     </button>
                   )}
                 </div>

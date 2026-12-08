@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from app.auth import verify_jwt
 from app.config import get_settings
@@ -21,6 +20,7 @@ from app.routers import (
 from app.routers import settings as settings_router
 from app.scheduler import scheduler
 from app.services.source_sync import sync_all_active_sources
+from app.services.scheduler_job import restore_pending_scheduled_jobs
 from app.services.weekly_report import generate_weekly_report
 
 
@@ -46,7 +46,15 @@ async def lifespan(_: FastAPI):
         coalesce=True,
         replace_existing=True,
     )
-    
+
+    restored_jobs = restore_pending_scheduled_jobs()
+    if restored_jobs:
+        import logging
+
+        logging.getLogger(__name__).info(
+            "Restored %s pending workspace-scoped publishing jobs.", restored_jobs
+        )
+
     scheduler.start()
     yield
     scheduler.shutdown()
@@ -68,7 +76,6 @@ app.add_middleware(
 )
 
 os.makedirs("data/uploads", exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="data/uploads"), name="uploads")
 
 app.include_router(health.router, prefix="/api")
 app.include_router(oauth.router, prefix="/api")

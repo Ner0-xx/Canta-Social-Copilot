@@ -2,7 +2,7 @@ import logging
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
@@ -208,6 +208,19 @@ def build_weekly_report(
 
 
 def generate_weekly_report() -> None:
-    with SessionLocal() as session:
-        report = build_weekly_report(session)
-    logger.info("Weekly snapshot report generated: ID %s", report.id)
+    with SessionLocal() as bootstrap_session:
+        bootstrap_session.info["is_worker"] = True
+        workspace_ids = bootstrap_session.connection().execute(
+            text("SELECT id FROM workspaces ORDER BY id")
+        ).scalars().all()
+
+    for workspace_id in workspace_ids:
+        with SessionLocal() as session:
+            session.info["workspace_id"] = workspace_id
+            session.info["is_worker"] = True
+            report = build_weekly_report(session)
+        logger.info(
+            "Weekly snapshot report generated for workspace %s: ID %s",
+            workspace_id,
+            report.id,
+        )
