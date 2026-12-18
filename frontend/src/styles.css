@@ -734,6 +734,7 @@ select:focus {
     position: fixed;
     left: 0;
     width: 232px;
+    overflow-y: auto;
     transform: translateX(-100%);
     transition: transform 180ms ease;
   }
@@ -2594,7 +2595,16 @@ select:focus {
   color: #f1f8f3;
   background:
     radial-gradient(ellipse at 90% 15%, rgb(124 178 145 / 18%), transparent 45%),
-    linear-gradient(150deg, #19352b 0%, #10271f 58%, #11241e 100%);
+    linear-gradient(
+      180deg,
+      #ffffff 0%,
+      #ffffff 1.5%,
+      #eaf5ed 4%,
+      #b4d7bf 14%,
+      #357451 22%,
+      #19352b 42%,
+      #10271f 100%
+    );
 }
 
 .login-showcase::before,
@@ -3019,8 +3029,49 @@ body {
 
 .sidebar {
   background:
-    radial-gradient(ellipse at 20% 0%, rgb(90 137 108 / 12%), transparent 35%),
+    radial-gradient(ellipse at 20% 100%, rgb(90 137 108 / 12%), transparent 35%),
     #172421;
+}
+
+.brand-mark {
+  margin: -18px -14px 0;
+  padding: 18px 14px 16px;
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #ffffff 2%,
+    #eff8f1 5%,
+    #d2e8d8 22%,
+    #a5c9b0 78%,
+    #172421 100%
+  );
+  border-bottom-color: #b7cfc0;
+}
+
+.brand-mark > .canta-brand {
+  display: inline-flex;
+  margin: 0;
+  font-size: inherit;
+}
+
+.sidebar .canta-brand-copy {
+  color: #17372e !important;
+}
+
+.sidebar .canta-brand-copy > span {
+  color: #526b5b !important;
+}
+
+.sidebar .mobile-close {
+  color: #17372e;
+}
+
+.login-showcase .canta-brand-copy {
+  color: #17372e !important;
+}
+
+.login-showcase .canta-brand-copy > span {
+  color: #526b5b !important;
 }
 
 .nav-item {
@@ -3115,6 +3166,30 @@ select:focus-visible {
   }
 }
 
+@media (max-width: 900px) {
+  .brand-mark {
+    position: relative;
+    padding-top: 58px;
+  }
+
+  .sidebar .brand-mark .mobile-close {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    margin-left: 0;
+  }
+
+  .canta-brand-sidebar {
+    gap: 8px;
+  }
+
+  .canta-brand-sidebar .canta-brand-mark {
+    width: 66px;
+    height: 66px;
+    flex-basis: 66px;
+  }
+}
+
 @media (max-width: 420px) {
   .login-form-panel {
     padding: 28px 21px 22px;
@@ -3133,11 +3208,19 @@ select:focus-visible {
   min-width: 0;
 }
 
+.canta-brand-sidebar {
+  gap: 5px;
+}
+
+.canta-brand-sidebar .canta-brand-copy > span {
+  letter-spacing: 0.035em;
+}
+
 .canta-brand-mark {
   display: block;
-  width: 42px;
-  height: 42px;
-  flex: 0 0 42px;
+  width: 75px;
+  height: 75px;
+  flex: 0 0 75px;
   filter: drop-shadow(0 5px 10px rgb(8 22 17 / 20%));
 }
 
@@ -3151,7 +3234,7 @@ select:focus-visible {
 
 .canta-brand-copy strong {
   color: inherit !important;
-  font-size: 15px !important;
+  font-size: 22.5px !important;
   font-weight: 780;
   letter-spacing: -0.035em;
 }
@@ -3159,31 +3242,31 @@ select:focus-visible {
 .canta-brand-copy > span {
   margin: 0 !important;
   color: #aabeb2 !important;
-  font-size: 9px !important;
+  font-size: 13.5px !important;
   font-weight: 550;
   letter-spacing: 0.075em;
   text-transform: uppercase;
 }
 
 .canta-brand-login .canta-brand-mark {
-  width: 48px;
-  height: 48px;
-  flex-basis: 48px;
+  width: 84px;
+  height: 84px;
+  flex-basis: 84px;
 }
 
 .canta-brand-login .canta-brand-copy strong {
-  font-size: 18px !important;
+  font-size: 27px !important;
 }
 
 .canta-brand-login .canta-brand-copy > span {
-  color: #b9d1c0 !important;
-  font-size: 9px !important;
+  color: #526b5b !important;
+  font-size: 13.5px !important;
 }
 
 .canta-brand-mobile .canta-brand-mark {
-  width: 37px;
-  height: 37px;
-  flex-basis: 37px;
+  width: 66px;
+  height: 66px;
+  flex-basis: 66px;
   filter: drop-shadow(0 3px 6px rgb(18 44 31 / 14%));
 }
 
