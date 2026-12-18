@@ -51,6 +51,7 @@ def client(monkeypatch) -> TestClient:
     app.dependency_overrides[verify_jwt] = lambda: {"sub": "test-user"}
     monkeypatch.setattr("app.main.restore_pending_scheduled_jobs", lambda: 0)
     monkeypatch.setattr("app.main.sync_all_active_sources", lambda: None)
+    monkeypatch.setattr("app.main.purge_all_expired_research", lambda: None)
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

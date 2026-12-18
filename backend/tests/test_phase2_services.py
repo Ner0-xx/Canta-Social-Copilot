@@ -86,6 +86,69 @@ def test_content_prompts_use_brand_identity_and_avoid_conflicting_promotion():
         assert "urge readers to use or buy its product" in prompt
 
 
+def test_research_report_uses_strategy_and_rejects_unknown_citations(monkeypatch):
+    async def _test():
+        llm = LLMService(Settings(inference_provider="openai"))
+        evidence = [
+            {
+                "id": "source-item-1",
+                "kind": "user-added-source",
+                "title": "A useful source",
+                "url": "https://example.com/source",
+                "excerpt": "Evidence about practical examples.",
+            }
+        ]
+        report = {
+            "summary": "The evidence supports one practical direction.",
+            "findings": [
+                {
+                    "statement": "The source includes practical examples.",
+                    "evidence_ids": ["source-item-1"],
+                    "limitation": "It does not establish audience performance.",
+                }
+            ],
+            "recommendations": [
+                {
+                    "title": "Explain a practical example",
+                    "rationale": "This follows the evidence.",
+                    "draft_brief": "Create an original explanation.",
+                    "evidence_ids": ["source-item-1"],
+                    "confidence": "low",
+                }
+            ],
+        }
+        strategy = StrategyData(
+            brand=BrandProfileData(account_purpose="Help creators learn practical skills.")
+        )
+        captured_prompt = ""
+
+        async def fake_call(prompt):
+            nonlocal captured_prompt
+            captured_prompt = prompt
+            return json.dumps(report)
+
+        monkeypatch.setattr(llm, "_call_openai_compatible", fake_call)
+        result = await llm.generate_research_report(
+            "How can I explain this?",
+            evidence,
+            "",
+            "",
+            [],
+            strategy,
+        )
+        assert result == report
+        assert "Help creators learn practical skills." in captured_prompt
+        assert '"source-item-1"' in captured_prompt
+
+        report["findings"][0]["evidence_ids"] = ["unknown-evidence"]
+        with pytest.raises(LLMGenerationError, match="invalid or missing evidence"):
+            await llm.generate_research_report(
+                "How can I explain this?", evidence, "", "", [], strategy
+            )
+
+    asyncio.run(_test())
+
+
 def test_idea_and_draft_prompts_use_complete_relevant_strategy_and_performance():
     llm = LLMService(Settings(inference_provider="openai"))
     strategy = StrategyData(

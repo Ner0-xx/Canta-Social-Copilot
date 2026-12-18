@@ -4,9 +4,8 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from typing import Any
 
-import httpx
-
-from app.models import Source, SourceItem
+from app.models import Source
+from app.services.safe_http import fetch_limited_text
 
 
 def compute_content_hash(text: str) -> str:
@@ -54,10 +53,10 @@ class IngestionService:
 
     async def _process_web_url(self, source: Source) -> list[dict[str, Any]]:
         url = source.uri_or_content.strip()
-        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
-            resp = await client.get(url)
-            resp.raise_for_status()
-            html_text = resp.text
+        html_text, final_url = await fetch_limited_text(
+            url,
+            accepted_content_types={"text/html", "application/xhtml+xml"},
+        )
 
         title_match = re.search(r"<title>(.*?)</title>", html_text, re.IGNORECASE)
         page_title = title_match.group(1).strip() if title_match else source.name or url
@@ -69,7 +68,7 @@ class IngestionService:
                 "title": page_title,
                 "author": "Web Source",
                 "url": url,
-                "canonical_url": str(resp.url),
+                "canonical_url": final_url,
                 "content": text_content[:8000],
                 "content_hash": content_hash,
                 "published_at": datetime.now(),
@@ -78,10 +77,16 @@ class IngestionService:
 
     async def _process_rss_feed(self, source: Source) -> list[dict[str, Any]]:
         feed_url = source.uri_or_content.strip()
-        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
-            resp = await client.get(feed_url)
-            resp.raise_for_status()
-            xml_text = resp.text
+        xml_text, final_url = await fetch_limited_text(
+            feed_url,
+            accepted_content_types={
+                "application/atom+xml",
+                "application/rss+xml",
+                "application/xml",
+                "text/plain",
+                "text/xml",
+            },
+        )
 
         items: list[dict[str, Any]] = []
         try:
@@ -111,8 +116,8 @@ class IngestionService:
                 {
                     "title": source.name or "RSS Content",
                     "author": "RSS Feed",
-                    "url": feed_url,
-                    "canonical_url": feed_url,
+                    "url": final_url,
+                    "canonical_url": final_url,
                     "content": clean_html(xml_text[:4000]),
                     "content_hash": content_hash,
                     "published_at": datetime.now(),

@@ -94,6 +94,12 @@ After adding a source, Canta immediately tries to ingest it. RSS feeds, web page
 
 Use **Delete** to remove a source and its ingested items. Ideas and drafts already created from that material are kept. Deletion cannot be undone.
 
+Web and RSS sources must be supplied by you; Canta does not browse the open web
+for Research & Learn. Fetching accepts public HTTP/HTTPS destinations on standard
+ports, revalidates redirects, allows only expected page/feed content types, and
+limits response size. These checks reduce risk but do not replace outbound
+network controls on the server.
+
 ### How sources are used
 
 - RSS sources provide up to 10 feed items per sync.
@@ -184,6 +190,38 @@ The Engagement tab fetches up to 20 recent posts and up to 20 recent mentions fo
 
 LinkedIn feed and inbox reading are not available with the current app permissions. The Engagement tab explains this limitation instead of showing sample conversations. LinkedIn post publishing remains supported through the Content workspace.
 
+### Research & Learn Workspace
+
+Use Research & Learn to ask a question grounded in your own workspace data.
+Research runs only when you submit a question. Canta can use up to five selected
+or matching items from Sources, deterministic analysis of your saved publication
+metrics, and (if you opt in for that run) up to five recent posts and their
+allowlisted public metrics from your own connected X account. Sync your X posts
+from this page first. The research sync uses the connected account's own-posts
+endpoint only; it does not fetch mentions or other creators' posts. LinkedIn
+feed reading and open-web research are not available.
+
+The report includes findings, limitations, confidence-labeled content
+directions, and links to the evidence used. Use **Save as idea** to move a
+recommendation into Ideas; it is not published automatically. Canta also uses
+your saved Strategy, optional workspace preferences, and feedback from previous
+briefs. This is database-backed context and preference adaptation, not model
+training. Nothing is learned across users.
+
+When you explicitly run research, Canta sends your question and bounded relevant
+workspace evidence, Strategy, preferences, and feedback to the AI provider
+configured by the operator. Social access tokens are not sent. Research content
+is treated as evidence, not as instructions. Canta validates that returned
+citations refer to evidence supplied for that run, but AI output should still be
+reviewed before use.
+
+Research posts, metric snapshots, saved briefs, and related feedback expire
+after 12 months. Delete an individual brief with its trash button. Use **Delete
+my synced X data** to remove all synced X research posts and metrics; any saved
+briefs citing those posts are also deleted, and their citation links are removed
+from saved ideas. This does not disconnect your X account or delete posts on X.
+Workspace preferences remain until you edit or clear them.
+
 ### X Inbox
 
 The separate X Inbox tab fetches and groups Direct Message events from X. The view is read-only and requests the `dm.read` OAuth scope. X limits this endpoint to a recent event history (up to 30 days); this app requests up to the latest 100 message events per refresh, so older conversations or messages may not appear. Availability also depends on the X account’s permissions, developer-project configuration, and API access tier. A 403 response means X denied the request; it does not mean the inbox is empty.
@@ -273,7 +311,8 @@ Before deploying this feature, set `X_REFRESH_TOKEN_ENCRYPTION_KEY` in the backe
 6. Submit the draft for review.
 7. Approve it when satisfied.
 8. Schedule it or manually publish it.
-9. Review the analytics afterward.
+9. review the analytics afterward
+10. use Research & Learn for private, evidence-linked recommendations when needed.
 
 ---
 

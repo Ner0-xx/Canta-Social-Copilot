@@ -9,6 +9,8 @@ import type {
   WeeklyReportData,
   OAuthConnectionData,
   ScheduledJob,
+  ResearchRunData,
+  WorkspaceMemoryData,
 } from "../types";
 
 import { supabase } from "./supabase";
@@ -101,6 +103,76 @@ export function deleteSource(sourceId: number): Promise<{ message: string; delet
   return request<{ message: string; deleted_items: number }>(`/api/sources/${sourceId}`, {
     method: "DELETE",
   });
+}
+
+export function getWorkspaceMemory(): Promise<WorkspaceMemoryData> {
+  return request<WorkspaceMemoryData>("/api/research/memory");
+}
+
+export function saveWorkspaceMemory(content: string): Promise<WorkspaceMemoryData> {
+  return request<WorkspaceMemoryData>("/api/research/memory", {
+    method: "PUT",
+    body: JSON.stringify({ content }),
+  });
+}
+
+export function syncOwnXResearchPosts(): Promise<{
+  account_name: string;
+  username: string;
+  posts_observed: number;
+  observed_at: string;
+}> {
+  return request("/api/research/x/sync", { method: "POST" });
+}
+
+export function deleteOwnXResearchData(): Promise<{
+  deleted: boolean;
+  posts_deleted: number;
+  research_runs_deleted: number;
+}> {
+  return request("/api/research/x/data", { method: "DELETE" });
+}
+
+export function runWorkspaceResearch(payload: {
+  question: string;
+  source_item_ids: number[];
+  include_own_x_posts: boolean;
+}): Promise<ResearchRunData> {
+  return request<ResearchRunData>("/api/research/runs", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getResearchHistory(): Promise<ResearchRunData[]> {
+  return request<ResearchRunData[]>("/api/research/runs");
+}
+
+export function deleteResearchRun(runId: number): Promise<{ deleted: boolean }> {
+  return request<{ deleted: boolean }>(`/api/research/runs/${runId}`, {
+    method: "DELETE",
+  });
+}
+
+export function rateResearchRun(
+  runId: number,
+  rating: "useful" | "not_useful",
+  note = "",
+): Promise<{ run_id: number; rating: "useful" | "not_useful"; note: string; created_at: string }> {
+  return request(`/api/research/runs/${runId}/feedback`, {
+    method: "PUT",
+    body: JSON.stringify({ rating, note }),
+  });
+}
+
+export function createIdeaFromResearch(
+  runId: number,
+  recommendationIndex: number,
+): Promise<{ idea_id: number }> {
+  return request(
+    `/api/research/runs/${runId}/recommendations/${recommendationIndex}/idea`,
+    { method: "POST" },
+  );
 }
 
 // Ideas API

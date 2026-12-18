@@ -78,6 +78,47 @@ export interface SourceItemData {
   ingested_at: string;
 }
 
+export interface ResearchFindingData {
+  statement: string;
+  evidence_ids: string[];
+  limitation: string;
+}
+
+export interface ResearchRecommendationData {
+  title: string;
+  rationale: string;
+  draft_brief: string;
+  evidence_ids: string[];
+  confidence: "low" | "moderate" | "high";
+}
+
+export interface ResearchEvidenceData {
+  id: string;
+  kind: string;
+  title: string;
+  url?: string;
+  excerpt: string;
+  published_at?: string | null;
+  observed_metrics?: Record<string, number>;
+  metrics_observed_at?: string | null;
+}
+
+export interface ResearchRunData {
+  id: number;
+  question: string;
+  summary: string;
+  findings: ResearchFindingData[];
+  recommendations: ResearchRecommendationData[];
+  evidence_catalog: ResearchEvidenceData[];
+  created_at: string;
+  expires_at: string;
+}
+
+export interface WorkspaceMemoryData {
+  content: string;
+  updated_at: string | null;
+}
+
 export interface ContentIdeaData {
   id: number;
   title: string;

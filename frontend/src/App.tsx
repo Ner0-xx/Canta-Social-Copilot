@@ -1,6 +1,7 @@
 import {
   Activity,
   BarChart3,
+  BrainCircuit,
   BookOpenText,
   CalendarDays,
   CircleHelp,
@@ -26,6 +27,7 @@ import { AnalyticsWorkspace } from "./components/AnalyticsWorkspace";
 import { EngagementWorkspace } from "./components/EngagementWorkspace";
 import { DirectMessagesWorkspace } from "./components/DirectMessagesWorkspace";
 import { OverviewWorkspace } from "./components/OverviewWorkspace";
+import { ResearchWorkspace } from "./components/ResearchWorkspace";
 import { Brand } from "./components/Brand";
 import { Login } from "./components/Login";
 import { SetPassword } from "./components/SetPassword";
@@ -47,7 +49,7 @@ const releaseLevels: Array<{ value: ReleaseLevel; label: string }> = [
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<"overview" | "strategy" | "sources" | "ideas" | "content" | "calendar" | "engagement" | "inbox" | "analytics" | "settings">(() =>
+  const [activeTab, setActiveTab] = useState<"overview" | "strategy" | "sources" | "ideas" | "research" | "content" | "calendar" | "engagement" | "inbox" | "analytics" | "settings">(() =>
     window.location.pathname.replace(/\/$/, "") === "/settings" ? "settings" : "overview",
   );
   const [strategy, setStrategy] = useState<Strategy>(emptyStrategy);
@@ -205,6 +207,15 @@ export default function App() {
             }}
           />
           <NavItem
+            icon={<BrainCircuit size={18} />}
+            label="Research"
+            active={activeTab === "research"}
+            onClick={() => {
+              setActiveTab("research");
+              setMobileNavOpen(false);
+            }}
+          />
+          <NavItem
             icon={<FilePenLine size={18} />}
             label="Content"
             active={activeTab === "content"}
@@ -356,6 +367,7 @@ export default function App() {
           )}
           {activeTab === "sources" && <SourcesWorkspace />}
           {activeTab === "ideas" && <IdeasWorkspace />}
+          {activeTab === "research" && <ResearchWorkspace />}
           {activeTab === "content" && <ContentWorkspace />}
           {activeTab === "calendar" && <CalendarWorkspace />}
           {activeTab === "engagement" && <EngagementWorkspace />}

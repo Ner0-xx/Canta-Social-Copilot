@@ -13,14 +13,16 @@ from app.routers import (
     engagement_api,
     health,
     oauth,
+    research,
     schedule,
     sources,
     strategy,
 )
 from app.routers import settings as settings_router
 from app.scheduler import scheduler
-from app.services.source_sync import sync_all_active_sources
+from app.services.research_agent import purge_all_expired_research
 from app.services.scheduler_job import restore_pending_scheduled_jobs
+from app.services.source_sync import sync_all_active_sources
 from app.services.weekly_report import generate_weekly_report
 
 
@@ -44,6 +46,16 @@ async def lifespan(_: FastAPI):
         next_run_time=datetime.now(UTC),
         max_instances=1,
         coalesce=True,
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        purge_all_expired_research,
+        "interval",
+        hours=24,
+        next_run_time=datetime.now(UTC),
+        max_instances=1,
+        coalesce=True,
+        id="purge_expired_research",
         replace_existing=True,
     )
 
@@ -88,3 +100,4 @@ app.include_router(settings_router.router, prefix="/api", dependencies=[Depends(
 app.include_router(schedule.router, prefix="/api", dependencies=[Depends(verify_jwt)])
 app.include_router(analytics_api.router, prefix="/api", dependencies=[Depends(verify_jwt)])
 app.include_router(engagement_api.router, prefix="/api", dependencies=[Depends(verify_jwt)])
+app.include_router(research.router, prefix="/api", dependencies=[Depends(verify_jwt)])

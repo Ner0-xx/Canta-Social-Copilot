@@ -45,6 +45,15 @@ Every public action is gated behind an approval and policy layer. Canta never pu
 - A/B experiment tracking with variant-level metric comparison
 - Automated weekly performance reports powered by AI
 
+### Research & Learning
+- User-initiated research grounded in sources you add, saved performance analysis, and optionally your own connected X posts
+- Workspace-specific preference memory and usefulness feedback shape later research requests
+- Evidence-linked findings and content recommendations can be saved as ideas
+- No open-web browsing, LinkedIn feed reading, collection of other creators' posts, cross-user model training, or autonomous publishing
+- Research posts, metric snapshots, reports, and related feedback expire after 12 months; users can delete them sooner
+- Only bounded relevant evidence is sent to the configured AI provider for an explicit run; platform tokens are never sent
+- URL/RSS ingestion is limited to user-provided sources and applies public-destination, content-type, redirect, and response-size checks; deployment egress controls are still recommended
+
 ### Engagement Assistant
 - Context-aware reply drafting for conversations
 - Voice-consistent response suggestions
@@ -202,6 +211,16 @@ The invited user should complete setup in the same browser where they opened
 the email link. Test the customized template with a spare address before
 inviting real users.
 
+The Dashboard may gate template editing behind **Pro** when using Supabase's
+built-in email service. The Invite user page also offers **Set up SMTP** as an
+alternative: configure an external SMTP provider, then edit the template. This
+is also the appropriate route for sending invitations to users outside the
+Supabase organization team; Supabase's default SMTP service is restricted to
+team addresses and has low sending limits. If considering Pro only to unlock
+template editing, verify recipient eligibility for your project before
+upgrading. **Configure Send Email hook** is a separate, more advanced option
+for handling email delivery in your own workflow.
+
 Before deploying the workspace migration, take and verify a PostgreSQL backup
 and test the upgrade against a staging copy. Find the existing owner's UUID in
 Supabase Dashboard → **Authentication → Users**, set it as
@@ -218,6 +237,16 @@ backend also scopes ORM access by workspace. Verify the deployed database role
 and PostgreSQL policy behavior in staging; RLS is not an effective boundary if
 the runtime role can bypass it. Do not apply this migration to production until
 the owner UUID, stable encryption key, and tested backup are confirmed.
+
+The workspace research migration (`df4a8c21b6e3`) depends on the private
+workspace migration (`c91f8e6a2d40`). It creates the research evidence, memory,
+history, and feedback tables and adds citation metadata to ideas. Before
+deploying the research feature, confirm that both migrations are included in
+the target database's Alembic upgrade path, test them on a staging restore,
+and verify workspace RLS with the actual runtime role. Do not apply them to
+production until the owner UUID, stable token-encryption key, verified backup,
+and staging checks are confirmed. The application does not migrate the database
+automatically at startup.
 
 ### Supabase image storage
 

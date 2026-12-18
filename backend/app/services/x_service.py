@@ -141,6 +141,19 @@ class XService:
         ]
         return posts.get("data", []), normalized_mentions
 
+    async def get_own_posts(
+        self, access_token: str, user_id: str, limit: int = 100
+    ) -> list[dict]:
+        posts = await self._api_get(
+            f"users/{user_id}/tweets",
+            access_token,
+            {
+                "max_results": limit,
+                "tweet.fields": "created_at,public_metrics",
+            },
+        )
+        return posts.get("data", [])
+
     async def get_dm_events(self, access_token: str, limit: int = 100) -> dict:
         return await self._api_get(
             "dm_events",

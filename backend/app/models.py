@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -184,6 +185,90 @@ class SourceItem(WorkspaceMixin, Base):
     ingested_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class ResearchPost(WorkspaceMixin, Base):
+    __tablename__ = "research_posts"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "platform", "platform_post_id",
+            name="uq_research_post_workspace_platform_id",
+        ),
+        Index("ix_research_posts_workspace_published", "workspace_id", "published_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    platform: Mapped[str] = mapped_column(String(32))
+    platform_post_id: Mapped[str] = mapped_column(String(120))
+    post_url: Mapped[str] = mapped_column(String(500), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    first_observed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    last_observed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class ResearchPostMetricSnapshot(WorkspaceMixin, Base):
+    __tablename__ = "research_post_metric_snapshots"
+    __table_args__ = (
+        Index(
+            "ix_research_post_metrics_workspace_observed",
+            "workspace_id",
+            "observed_at",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    research_post_id: Mapped[int] = mapped_column(
+        ForeignKey("research_posts.id", ondelete="CASCADE"), index=True
+    )
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)
+    observed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class WorkspaceMemory(WorkspaceMixin, Base):
+    __tablename__ = "workspace_memories"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "memory_type", name="uq_workspace_memory_type"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    memory_type: Mapped[str] = mapped_column(String(40), default="preferences")
+    content: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ResearchRun(WorkspaceMixin, Base):
+    __tablename__ = "research_runs"
+    __table_args__ = (
+        Index("ix_research_runs_workspace_created", "workspace_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    question: Mapped[str] = mapped_column(String(500))
+    summary: Mapped[str] = mapped_column(Text, default="")
+    findings: Mapped[list] = mapped_column(JSON, default=list)
+    recommendations: Mapped[list] = mapped_column(JSON, default=list)
+    evidence_catalog: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class ResearchFeedback(WorkspaceMixin, Base):
+    __tablename__ = "research_feedback"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "run_id", name="uq_research_feedback_run"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("research_runs.id", ondelete="CASCADE"))
+    rating: Mapped[str] = mapped_column(String(24))
+    note: Mapped[str] = mapped_column(String(1000), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class ContentIdea(WorkspaceMixin, Base):
     __tablename__ = "content_ideas"
 
@@ -199,6 +284,7 @@ class ContentIdea(WorkspaceMixin, Base):
     )
     relevance_score: Mapped[float] = mapped_column(Float, default=0.0)
     proposed_angle: Mapped[str] = mapped_column(Text, default="")
+    citations: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()

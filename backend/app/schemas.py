@@ -135,6 +135,7 @@ class ContentIdeaData(BaseModel):
     audience_id: int | None = None
     relevance_score: float = 0.0
     proposed_angle: str = ""
+    citations: list[dict] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
