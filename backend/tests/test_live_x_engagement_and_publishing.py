@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -10,6 +11,7 @@ from app.models import (
     ContentIdea,
     OAuthConnection,
     PlatformPublication,
+    ScheduledJob,
 )
 from app.routers import content as content_router
 from app.routers import engagement_api
@@ -263,6 +265,77 @@ def test_manual_publish_calls_the_selected_provider(client, monkeypatch, platfor
     assert publication.platform_post_id == f"{platform}-post-123"
     if platform == "x":
         assert publication.platform_post_url == "https://x.com/i/status/x-post-123"
+    generator.close()
+
+
+def test_scheduled_x_publish_refreshes_an_expired_access_token(client, monkeypatch):
+    from app.services import publisher
+
+    generator = client.app.dependency_overrides[get_db]()
+    session = next(generator)
+    session.add(AppSettings(id=1, release_level="schedule", publishing_enabled=True))
+    session.add(
+        OAuthConnection(
+            platform="x",
+            account_name="connected-account",
+            encrypted_tokens="expired-access-token",
+            encrypted_refresh_token="encrypted-refresh-token",
+            expires_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=1),
+        )
+    )
+    idea = ContentIdea(title="Scheduled refresh test", summary="Test post")
+    session.add(idea)
+    session.flush()
+    draft = ContentDraft(
+        idea_id=idea.id,
+        platform="x",
+        title="Scheduled refresh test",
+        body="Publish after refreshing the expired access token.",
+        status="scheduled",
+    )
+    session.add(draft)
+    session.flush()
+    job = ScheduledJob(
+        draft_id=draft.id,
+        platform="x",
+        scheduled_at=datetime.now(UTC).replace(tzinfo=None),
+        status="pending",
+    )
+    session.add(job)
+    session.commit()
+    job_id = job.id
+    generator.close()
+
+    refresh_calls = []
+    publish_calls = []
+
+    async def fake_get_valid_x_access_token(connection, _session):
+        refresh_calls.append(connection)
+        connection.expires_at = datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=2)
+        return "fresh-access-token"
+
+    class FakeXService:
+        async def publish_post(self, access_token, text, image_path=None):
+            publish_calls.append((access_token, text, image_path))
+            return "published-post-id"
+
+    monkeypatch.setattr(publisher, "get_valid_x_access_token", fake_get_valid_x_access_token)
+    monkeypatch.setattr(publisher, "XService", FakeXService)
+
+    generator = client.app.dependency_overrides[get_db]()
+    session = next(generator)
+    publisher.PublisherService().execute_scheduled_job(job_id, session)
+
+    saved_job = session.get(ScheduledJob, job_id)
+    assert saved_job.status == "completed"
+    assert len(refresh_calls) == 1
+    assert publish_calls == [
+        (
+            "fresh-access-token",
+            "Publish after refreshing the expired access token.",
+            None,
+        )
+    ]
     generator.close()
 
 

@@ -2,8 +2,8 @@ import asyncio
 import logging
 from datetime import datetime
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -76,7 +76,11 @@ class PublisherService:
                 if not conn or not conn.encrypted_tokens:
                     raise Exception(f"No active {job.platform} connection found.")
                 
-                if conn.expires_at and conn.expires_at < datetime.now():
+                if (
+                    job.platform == "linkedin"
+                    and conn.expires_at
+                    and conn.expires_at < datetime.now()
+                ):
                     raise Exception(f"{job.platform} token expired.")
                 
                 if job.platform == "linkedin":
