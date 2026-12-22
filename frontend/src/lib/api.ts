@@ -2,6 +2,7 @@ import type {
   AppSettings,
   ContentDraftData,
   ContentIdeaData,
+  ContentOverviewSummaryData,
   SourceData,
   SourceItemData,
   Strategy,
@@ -181,8 +182,15 @@ export function createIdeaFromResearch(
 }
 
 // Ideas API
-export function getIdeas(): Promise<ContentIdeaData[]> {
-  return request<ContentIdeaData[]>("/api/content/ideas");
+export function getIdeas(
+  limit?: number,
+  cursorId?: number,
+): Promise<ContentIdeaData[]> {
+  const query = new URLSearchParams();
+  if (limit !== undefined) query.set("limit", String(limit));
+  if (cursorId !== undefined) query.set("cursor_id", String(cursorId));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<ContentIdeaData[]>(`/api/content/ideas${suffix}`);
 }
 
 export function removeIdea(ideaId: number): Promise<{ archived: boolean }> {
@@ -209,8 +217,21 @@ export function generateDraftsForIdea(ideaId: number): Promise<ContentDraftData[
 }
 
 // Content Drafts API
-export function getDrafts(): Promise<ContentDraftData[]> {
-  return request<ContentDraftData[]>("/api/content/drafts");
+export function getDrafts(
+  limit?: number,
+  cursorId?: number,
+  platform?: "x" | "linkedin",
+): Promise<ContentDraftData[]> {
+  const query = new URLSearchParams();
+  if (limit !== undefined) query.set("limit", String(limit));
+  if (cursorId !== undefined) query.set("cursor_id", String(cursorId));
+  if (platform) query.set("platform", platform);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<ContentDraftData[]>(`/api/content/drafts${suffix}`);
+}
+
+export function getContentOverviewSummary(): Promise<ContentOverviewSummaryData> {
+  return request<ContentOverviewSummaryData>("/api/content/summary");
 }
 
 export function deleteDraft(draftId: number): Promise<{ deleted: boolean }> {

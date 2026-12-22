@@ -98,7 +98,10 @@ def evaluate_action(action: ActionType, context: PolicyContext) -> PolicyDecisio
             return PolicyDecision(False, "Official API actions are not enabled.", required)
         if not context.official_api:
             return PolicyDecision(False, "Public actions must use an approved official API.")
-        if action in {ActionType.API_COMMENT, ActionType.API_REPLY} and not context.explicit_user_request:
+        if (
+            action in {ActionType.API_COMMENT, ActionType.API_REPLY}
+            and not context.explicit_user_request
+        ):
             return PolicyDecision(
                 False,
                 "Comments and replies require individual, explicit user approval.",

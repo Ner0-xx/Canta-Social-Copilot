@@ -175,62 +175,91 @@ def get_dashboard_metrics(
     platform: Literal["all", "x", "linkedin"] = "all",
     session: Session = Depends(get_db),
 ):
-    query = (
+    filters = [
+        PublicationMetricSnapshot.checkpoint == checkpoint,
+        PlatformPublication.status.in_(("published", "manual_confirmed")),
+    ]
+    if platform != "all":
+        filters.append(PlatformPublication.platform == platform)
+
+    totals = session.execute(
         select(
-            PublicationMetricSnapshot,
-            PlatformPublication,
-            ContentDraft,
-            ContentIdea,
-            ContentPillar,
+            func.coalesce(func.sum(PublicationMetricSnapshot.impressions), 0),
+            func.coalesce(func.sum(PublicationMetricSnapshot.reactions), 0),
         )
+        .select_from(PublicationMetricSnapshot)
         .join(
             PlatformPublication,
             PublicationMetricSnapshot.publication_id == PlatformPublication.id,
         )
         .join(ContentDraft, PlatformPublication.draft_id == ContentDraft.id)
         .join(ContentIdea, ContentDraft.idea_id == ContentIdea.id)
-        .outerjoin(ContentPillar, ContentIdea.pillar_id == ContentPillar.id)
-        .where(
-            PublicationMetricSnapshot.checkpoint == checkpoint,
-            PlatformPublication.status.in_(("published", "manual_confirmed")),
+        .where(*filters)
+    ).one()
+
+    top_posts = session.execute(
+        select(
+            PlatformPublication.platform_post_id,
+            PlatformPublication.platform,
+            ContentDraft.title,
+            PublicationMetricSnapshot.impressions,
+            PublicationMetricSnapshot.reactions,
         )
-    )
-    if platform != "all":
-        query = query.where(PlatformPublication.platform == platform)
-
-    rows = session.execute(query).all()
-    total_impressions = sum(metric.impressions for metric, *_ in rows)
-    total_reactions = sum(metric.reactions for metric, *_ in rows)
-
-    top_posts = [
-        {
-            "platform_post_id": publication.platform_post_id,
-            "platform": publication.platform,
-            "title": draft.title,
-            "impressions": metric.impressions,
-            "reactions": metric.reactions,
-        }
-        for metric, publication, draft, _idea, _pillar in sorted(
-            rows, key=lambda row: row[0].impressions, reverse=True
-        )[:5]
-    ]
-
-    pillar_data: dict[int, dict] = {}
-    for metric, _publication, _draft, idea, pillar in rows:
-        if idea.pillar_id is None or pillar is None:
-            continue
-        values = pillar_data.setdefault(
-            idea.pillar_id,
-            {"name": pillar.name, "impressions": 0, "reactions": 0},
+        .select_from(PublicationMetricSnapshot)
+        .join(
+            PlatformPublication,
+            PublicationMetricSnapshot.publication_id == PlatformPublication.id,
         )
-        values["impressions"] += metric.impressions
-        values["reactions"] += metric.reactions
+        .join(ContentDraft, PlatformPublication.draft_id == ContentDraft.id)
+        .where(*filters)
+        .order_by(
+            PublicationMetricSnapshot.impressions.desc(),
+            PlatformPublication.id.desc(),
+        )
+        .limit(5)
+    ).all()
+
+    pillar_rows = session.execute(
+        select(
+            ContentPillar.id,
+            ContentPillar.name,
+            func.sum(PublicationMetricSnapshot.impressions),
+            func.sum(PublicationMetricSnapshot.reactions),
+        )
+        .select_from(PublicationMetricSnapshot)
+        .join(
+            PlatformPublication,
+            PublicationMetricSnapshot.publication_id == PlatformPublication.id,
+        )
+        .join(ContentDraft, PlatformPublication.draft_id == ContentDraft.id)
+        .join(ContentIdea, ContentDraft.idea_id == ContentIdea.id)
+        .join(ContentPillar, ContentIdea.pillar_id == ContentPillar.id)
+        .where(*filters)
+        .group_by(ContentPillar.id, ContentPillar.name)
+        .order_by(ContentPillar.id)
+    ).all()
 
     return AnalyticsDashboardResponse(
-        total_impressions=total_impressions,
-        total_reactions=total_reactions,
-        top_posts=top_posts,
-        pillar_performance=list(pillar_data.values()),
+        total_impressions=totals[0],
+        total_reactions=totals[1],
+        top_posts=[
+            {
+                "platform_post_id": post_id,
+                "platform": post_platform,
+                "title": title,
+                "impressions": impressions,
+                "reactions": reactions,
+            }
+            for post_id, post_platform, title, impressions, reactions in top_posts
+        ],
+        pillar_performance=[
+            {
+                "name": name,
+                "impressions": impressions,
+                "reactions": reactions,
+            }
+            for _pillar_id, name, impressions, reactions in pillar_rows
+        ],
     )
 
 @router.post("/experiments", response_model=AABExperimentData)
@@ -247,38 +276,52 @@ def create_experiment(payload: AABExperimentCreate, session: Session = Depends(g
 
 @router.get("/experiments", response_model=list[AABExperimentData])
 def get_experiments(session: Session = Depends(get_db)):
-    experiments = session.query(AABExperiment).order_by(desc(AABExperiment.created_at)).all()
+    experiments = session.scalars(
+        select(AABExperiment).order_by(desc(AABExperiment.created_at))
+    ).all()
+    metric_rows = session.execute(
+        select(
+            ContentDraft.experiment_id,
+            ContentDraft.experiment_variant,
+            PlatformPublication.platform,
+            func.sum(PublicationMetricSnapshot.impressions),
+            func.sum(PublicationMetricSnapshot.reactions),
+            func.count(PublicationMetricSnapshot.id),
+        )
+        .select_from(ContentDraft)
+        .join(PlatformPublication, PlatformPublication.draft_id == ContentDraft.id)
+        .join(
+            PublicationMetricSnapshot,
+            PublicationMetricSnapshot.publication_id == PlatformPublication.id,
+        )
+        .where(
+            ContentDraft.experiment_id.is_not(None),
+            ContentDraft.experiment_variant.is_not(None),
+            ContentDraft.experiment_variant != "",
+            PublicationMetricSnapshot.checkpoint == "7d",
+        )
+        .group_by(
+            ContentDraft.experiment_id,
+            ContentDraft.experiment_variant,
+            PlatformPublication.platform,
+        )
+    ).all()
+
+    metrics_by_experiment: dict[int, dict[str, dict[str, int]]] = {}
+    for experiment_id, variant, platform, impressions, reactions, posts in metric_rows:
+        metrics_by_experiment.setdefault(experiment_id, {})[
+            f"{variant} · {platform}"
+        ] = {
+            "impressions": impressions,
+            "reactions": reactions,
+            "posts": posts,
+        }
+
     results = []
-    
-    for exp in experiments:
-        exp_data = AABExperimentData.model_validate(exp)
-        
-        variant_metrics = {}
-        drafts = session.query(ContentDraft).filter_by(experiment_id=exp.id).all()
-        for d in drafts:
-            if not d.experiment_variant:
-                continue
-            pubs = session.query(PlatformPublication).filter_by(draft_id=d.id).all()
-            for pub in pubs:
-                metric = session.scalar(
-                    select(PublicationMetricSnapshot).where(
-                        PublicationMetricSnapshot.publication_id == pub.id,
-                        PublicationMetricSnapshot.checkpoint == "7d",
-                    )
-                )
-                if not metric:
-                    continue
-                variant = f"{d.experiment_variant} · {pub.platform}"
-                values = variant_metrics.setdefault(
-                    variant, {"impressions": 0, "reactions": 0, "posts": 0}
-                )
-                values["impressions"] += metric.impressions
-                values["reactions"] += metric.reactions
-                values["posts"] += 1
-            
-        exp_data.metrics = variant_metrics
-        results.append(exp_data)
-        
+    for experiment in experiments:
+        experiment_data = AABExperimentData.model_validate(experiment)
+        experiment_data.metrics = metrics_by_experiment.get(experiment.id, {})
+        results.append(experiment_data)
     return results
 
 @router.get("/reports", response_model=list[WeeklyReportData])

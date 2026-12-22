@@ -16,8 +16,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
-import { getDrafts, getOAuthStatus, getScheduledJobs } from "../lib/api";
-import type { ContentDraftData, OAuthConnectionData, ScheduledJob } from "../types";
+import { getContentOverviewSummary, getOAuthStatus } from "../lib/api";
+import type { ContentOverviewSummaryData, OAuthConnectionData } from "../types";
 
 type PlatformStatus = {
   data: OAuthConnectionData | null;
@@ -49,8 +49,7 @@ export function OverviewWorkspace({
 }: {
   onNavigate: (tab: "content" | "ideas" | "sources" | "calendar" | "analytics" | "settings") => void;
 }) {
-  const [drafts, setDrafts] = useState<ContentDraftData[] | null>(null);
-  const [jobs, setJobs] = useState<ScheduledJob[] | null>(null);
+  const [summary, setSummary] = useState<ContentOverviewSummaryData | null>(null);
   const [linkedin, setLinkedin] = useState<PlatformStatus>({ data: null, error: false });
   const [x, setX] = useState<PlatformStatus>({ data: null, error: false });
   const [refreshing, setRefreshing] = useState(false);
@@ -61,15 +60,13 @@ export function OverviewWorkspace({
   const refresh = useCallback(async () => {
     setRefreshing(true);
     setLoadError(null);
-    const [draftsResult, jobsResult, linkedinResult, xResult] = await Promise.allSettled([
-      getDrafts(),
-      getScheduledJobs(),
+    const [summaryResult, linkedinResult, xResult] = await Promise.allSettled([
+      getContentOverviewSummary(),
       getOAuthStatus("linkedin"),
       getOAuthStatus("x"),
     ]);
 
-    setDrafts(draftsResult.status === "fulfilled" ? draftsResult.value : null);
-    setJobs(jobsResult.status === "fulfilled" ? jobsResult.value : null);
+    setSummary(summaryResult.status === "fulfilled" ? summaryResult.value : null);
     setLinkedin({
       data: linkedinResult.status === "fulfilled" ? linkedinResult.value : null,
       error: linkedinResult.status === "rejected",
@@ -79,12 +76,12 @@ export function OverviewWorkspace({
       error: xResult.status === "rejected",
     });
 
-    const failures = [draftsResult, jobsResult, linkedinResult, xResult].filter(
+    const failures = [summaryResult, linkedinResult, xResult].filter(
       (result) => result.status === "rejected",
     );
     if (failures.length > 0) {
       setLoadError(
-        failures.length === 4
+        failures.length === 3
           ? "We couldn’t load your workspace overview. Check your connection and try again."
           : "Some overview details couldn’t be loaded. Check the affected sections or try refreshing.",
       );
@@ -98,20 +95,7 @@ export function OverviewWorkspace({
     void refresh();
   }, [refresh]);
 
-  const pendingReview = drafts?.filter((draft) => draft.status === "in_review") ?? [];
-  const approved = drafts?.filter((draft) => draft.status === "approved") ?? [];
-  const published = drafts?.filter((draft) => draft.status === "published") ?? [];
-  const attentionDrafts =
-    drafts?.filter(
-      (draft) =>
-        draft.status !== "published" &&
-        draft.status !== "rejected" &&
-        (draft.warnings?.length ?? 0) > 0,
-    ) ?? [];
-  const upcomingJobs = (jobs ?? [])
-    .filter((job) => job.status === "pending")
-    .sort((left, right) => new Date(left.scheduled_at).getTime() - new Date(right.scheduled_at).getTime());
-  const nextJobs = upcomingJobs.slice(0, 3);
+  const nextJobs = summary?.upcoming_jobs ?? [];
   const loading = !hasLoaded;
 
   return (
@@ -170,27 +154,27 @@ export function OverviewWorkspace({
       <section className="overview-metrics" aria-label="Content pipeline">
         <button type="button" className="overview-metric-card review" onClick={() => onNavigate("content")}>
           <span className="overview-metric-icon"><FilePenLine size={18} /></span>
-          <span className="overview-metric-value">{loading ? "—" : drafts === null ? "!" : pendingReview.length}</span>
+          <span className="overview-metric-value">{loading ? "—" : summary === null ? "!" : summary.pending_review_count}</span>
           <span className="overview-metric-label">Needs your review</span>
-          <span className="overview-metric-foot">{drafts === null ? "Draft data unavailable" : "In the approval queue"} <ArrowRight size={13} /></span>
+          <span className="overview-metric-foot">{summary === null ? "Draft data unavailable" : "In the approval queue"} <ArrowRight size={13} /></span>
         </button>
         <button type="button" className="overview-metric-card approved" onClick={() => onNavigate("content")}>
           <span className="overview-metric-icon"><CheckCircle2 size={18} /></span>
-          <span className="overview-metric-value">{loading ? "—" : drafts === null ? "!" : approved.length}</span>
+          <span className="overview-metric-value">{loading ? "—" : summary === null ? "!" : summary.approved_count}</span>
           <span className="overview-metric-label">Ready to publish</span>
-          <span className="overview-metric-foot">{drafts === null ? "Draft data unavailable" : "Approved and awaiting action"} <ArrowRight size={13} /></span>
+          <span className="overview-metric-foot">{summary === null ? "Draft data unavailable" : "Approved and awaiting action"} <ArrowRight size={13} /></span>
         </button>
         <button type="button" className="overview-metric-card queued" onClick={() => onNavigate("calendar")}>
           <span className="overview-metric-icon"><CalendarDays size={18} /></span>
-          <span className="overview-metric-value">{loading ? "—" : jobs === null ? "!" : upcomingJobs.length}</span>
+          <span className="overview-metric-value">{loading ? "—" : summary === null ? "!" : summary.upcoming_jobs_count}</span>
           <span className="overview-metric-label">Coming up</span>
-          <span className="overview-metric-foot">{jobs === null ? "Schedule data unavailable" : "Upcoming scheduled posts"} <ArrowRight size={13} /></span>
+          <span className="overview-metric-foot">{summary === null ? "Schedule data unavailable" : "Upcoming scheduled posts"} <ArrowRight size={13} /></span>
         </button>
         <button type="button" className="overview-metric-card published" onClick={() => onNavigate("analytics")}>
           <span className="overview-metric-icon"><Send size={18} /></span>
-          <span className="overview-metric-value">{loading ? "—" : drafts === null ? "!" : published.length}</span>
+          <span className="overview-metric-value">{loading ? "—" : summary === null ? "!" : summary.published_count}</span>
           <span className="overview-metric-label">Published</span>
-          <span className="overview-metric-foot">{drafts === null ? "Draft data unavailable" : "Posts in your content history"} <ArrowRight size={13} /></span>
+          <span className="overview-metric-foot">{summary === null ? "Draft data unavailable" : "Posts in your content history"} <ArrowRight size={13} /></span>
         </button>
       </section>
 
@@ -225,20 +209,19 @@ export function OverviewWorkspace({
               Calendar <ArrowUpRight size={15} />
             </button>
           </div>
-          {jobs === null ? (
+          {summary === null ? (
             <div className="overview-empty"><AlertCircle size={19} /><span>Schedule could not be loaded.</span></div>
           ) : nextJobs.length > 0 ? (
             <div className="overview-schedule-list">
               {nextJobs.map((job) => {
-                const draft = drafts?.find((item) => item.id === job.draft_id);
                 return (
                   <article className="overview-schedule-item" key={job.id}>
                     <div className={`overview-schedule-platform ${job.platform.toLowerCase()}`}>
                       {job.platform.toLowerCase() === "linkedin" ? <Linkedin size={17} /> : <X size={16} />}
                     </div>
                     <div className="overview-schedule-copy">
-                      <strong>{draft?.title || `${job.platform === "x" ? "X" : job.platform} post`}</strong>
-                      <span>{draft?.body?.trim().slice(0, 72) || `Draft #${job.draft_id}`}</span>
+                      <strong>{job.title || `${job.platform === "x" ? "X" : job.platform} post`}</strong>
+                      <span>{job.body.trim().slice(0, 72) || `Draft #${job.draft_id}`}</span>
                     </div>
                     <span className="overview-schedule-time"><Clock3 size={13} />{formatSchedule(job.scheduled_at)}</span>
                   </article>
@@ -253,7 +236,7 @@ export function OverviewWorkspace({
               <button type="button" onClick={() => onNavigate("content")}>Go to content <ArrowRight size={14} /></button>
             </div>
           )}
-          {jobs !== null && nextJobs.length > 0 && (
+          {summary !== null && nextJobs.length > 0 && (
             <button type="button" className="overview-panel-footer" onClick={() => onNavigate("calendar")}>
               See your full publishing calendar <ArrowRight size={15} />
             </button>
@@ -266,11 +249,11 @@ export function OverviewWorkspace({
           <div className="overview-attention-icon"><AlertCircle size={18} /></div>
           <div className="overview-attention-copy">
             <span className="overview-section-kicker">A QUICK NUDGE</span>
-            <h2>{drafts === null ? "Review status unavailable" : attentionDrafts.length > 0 ? `${attentionDrafts.length} draft${attentionDrafts.length === 1 ? "" : "s"} could use a second look` : "You’re all caught up"}</h2>
+            <h2>{summary === null ? "Review status unavailable" : summary.attention_count > 0 ? `${summary.attention_count} draft${summary.attention_count === 1 ? "" : "s"} could use a second look` : "You’re all caught up"}</h2>
             <p>
-              {drafts === null
+              {summary === null
                 ? "We couldn’t retrieve draft quality warnings. Check the content workspace."
-                : attentionDrafts.length > 0
+                : summary.attention_count > 0
                   ? "Some drafts have quality warnings. Review them before approving or scheduling."
                   : "No unresolved quality warnings are showing in your drafts right now."}
             </p>

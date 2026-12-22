@@ -153,6 +153,22 @@ export interface ContentDraftData {
   updated_at: string;
 }
 
+export interface ContentOverviewSummaryData {
+  pending_review_count: number;
+  approved_count: number;
+  published_count: number;
+  attention_count: number;
+  upcoming_jobs_count: number;
+  upcoming_jobs: Array<{
+    id: number;
+    draft_id: number;
+    platform: string;
+    scheduled_at: string;
+    title: string;
+    body: string;
+  }>;
+}
+
 export const emptyStrategy: Strategy = {
   brand: {
     display_name: "",

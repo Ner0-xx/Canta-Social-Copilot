@@ -5,10 +5,10 @@ from sqlalchemy.orm import Session
 from app.models import OAuthConnection
 from app.services.token_crypto import (
     TokenEncryptionError,
-    decrypt_token,
     decrypt_refresh_token,
-    encrypt_token,
+    decrypt_token,
     encrypt_refresh_token,
+    encrypt_token,
 )
 from app.services.x_service import XService
 

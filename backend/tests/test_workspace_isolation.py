@@ -93,6 +93,11 @@ def test_api_responses_and_oauth_status_are_private_to_workspace(client):
     try:
         assert client.get("/api/content/ideas").json() == []
         assert client.get("/api/oauth/x/status").json()["connected"] is False
+        summary = client.get("/api/content/summary").json()
+        assert summary["pending_review_count"] == 0
+        assert summary["approved_count"] == 0
+        assert summary["published_count"] == 0
+        assert summary["upcoming_jobs"] == []
         assert (
             client.post(f"/api/content/drafts/{owner_draft_id}/check").status_code
             == 404

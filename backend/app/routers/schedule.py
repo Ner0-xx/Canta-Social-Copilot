@@ -1,13 +1,16 @@
+from contextlib import suppress
+from datetime import UTC
+
+from apscheduler.jobstores.base import JobLookupError
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from datetime import datetime, timezone
 
 from app.db import get_db
-from app.models import ScheduledJob, ContentDraft
+from app.models import ContentDraft, ScheduledJob
+from app.scheduler import scheduler
 from app.schemas import ScheduledJobCreate, ScheduledJobData
 from app.services.audit import record_audit_event
-from app.scheduler import scheduler
 from app.services.scheduler_job import process_scheduled_job
 
 router = APIRouter(prefix="/schedule", tags=["schedule"])
@@ -59,7 +62,7 @@ def create_scheduled_job(payload: ScheduledJobCreate, session: Session = Depends
     # If the datetime is naive, APScheduler will assume local time.
     run_date = payload.scheduled_at
     if run_date.tzinfo is None:
-        run_date = run_date.replace(tzinfo=timezone.utc)
+        run_date = run_date.replace(tzinfo=UTC)
         
     scheduler.add_job(
         process_scheduled_job,
@@ -98,10 +101,7 @@ def cancel_scheduled_job(job_id: int, session: Session = Depends(get_db)):
     )
     session.commit()
 
-    # Remove from APScheduler if it exists
-    try:
+    with suppress(JobLookupError):
         scheduler.remove_job(f"job_{job.id}")
-    except Exception:
-        pass # Job might not exist in the APScheduler memory store
 
     return {"message": "Job cancelled"}

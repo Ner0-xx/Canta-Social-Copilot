@@ -366,6 +366,85 @@ def test_x_sync_persists_only_connected_users_own_posts(client, monkeypatch):
         assert snapshot.expires_at - snapshot.observed_at == timedelta(days=365)
 
 
+def test_x_sync_batches_existing_post_lookup_for_many_posts(client, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import event
+
+    from app.models import OAuthConnection, ResearchPost, ResearchPostMetricSnapshot
+    from app.routers import research as research_router
+
+    session_factory = client.app.state.test_session_factory
+    sync_time = datetime.now(UTC).replace(tzinfo=None)
+    with session_factory() as session:
+        session.info["workspace_id"] = client.app.state.test_workspace_id
+        existing_post = ResearchPost(
+            platform="x",
+            platform_post_id="batch-post-0",
+            text="Old text",
+            last_observed_at=sync_time - timedelta(hours=1),
+            expires_at=sync_time + timedelta(days=365),
+        )
+        session.add_all(
+            [
+                existing_post,
+                OAuthConnection(
+                    platform="x",
+                    account_name="owner",
+                    encrypted_tokens="mock-encrypted-token",
+                ),
+            ]
+        )
+        session.commit()
+        existing_post_id = existing_post.id
+
+    async def fake_get_token(_connection, _session):
+        return "mock-access-token"
+
+    class FakeXService:
+        async def get_current_user(self, _token):
+            return {"id": "owner-account-id", "username": "owner", "name": "Owner"}
+
+        async def get_own_posts(self, _token, _account_id, _limit):
+            return [
+                {
+                    "id": f"batch-post-{index}",
+                    "text": f"Post {index}",
+                    "public_metrics": {"like_count": index},
+                }
+                for index in range(25)
+            ]
+
+    monkeypatch.setattr(research_router, "get_valid_x_access_token", fake_get_token)
+    monkeypatch.setattr(research_router, "XService", FakeXService)
+    engine = session_factory.kw["bind"]
+    select_statements: list[str] = []
+
+    def record_select(_connection, _cursor, statement, _parameters, _context, _many):
+        if statement.lstrip().upper().startswith("SELECT"):
+            select_statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record_select)
+    try:
+        response = client.post("/api/research/x/sync")
+    finally:
+        event.remove(engine, "before_cursor_execute", record_select)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["posts_observed"] == 25
+    assert len(select_statements) <= 6
+    with session_factory() as session:
+        session.info["workspace_id"] = client.app.state.test_workspace_id
+        posts = session.scalars(select(ResearchPost)).all()
+        snapshots = session.scalars(select(ResearchPostMetricSnapshot)).all()
+        assert len(posts) == len(snapshots) == 25
+        synced_existing = next(
+            post for post in posts if post.platform_post_id == "batch-post-0"
+        )
+        assert synced_existing.id == existing_post_id
+        assert synced_existing.text == "Post 0"
+
+
 def test_x_research_sync_has_user_triggered_cooldown(client, monkeypatch):
     from datetime import UTC, datetime
 

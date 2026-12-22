@@ -1,6 +1,5 @@
 from typing import Any
 
-from pydantic import BaseModel
 from pydantic.version import VERSION as PYDANTIC_VERSION
 
 PYDANTIC_VERSION_MINOR_TUPLE = tuple(int(x) for x in PYDANTIC_VERSION.split(".")[:2])
@@ -24,9 +23,7 @@ def is_pydantic_v1_model_class(cls: Any) -> bool:
 
 
 def annotation_is_pydantic_v1(annotation: Any) -> bool:
-    if is_pydantic_v1_model_class(annotation):
-        return True
-    return False
+    return bool(is_pydantic_v1_model_class(annotation))
 
 
 class FieldInfoCompatibility:

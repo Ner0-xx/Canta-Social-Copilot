@@ -1,4 +1,5 @@
 import datetime
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -17,13 +18,7 @@ from app.models import (
     Workspace,
 )
 from app.schemas import (
-    OAuthConnectionData,
-    PlatformPublicationData,
-    PostMetricData,
-    ScheduledJobData,
     SourceCreate,
-    SourceData,
-    SourceItemData,
 )
 
 

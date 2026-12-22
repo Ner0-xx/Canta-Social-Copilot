@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+
 from app.schemas import StrategyData
 
 
@@ -28,7 +29,9 @@ def evaluate_draft_quality(
             score -= 0.3
     elif platform_lower == "linkedin":
         if body_len < 50:
-            warnings.append("LinkedIn post is very short. Consider providing more detail or context.")
+            warnings.append(
+                "LinkedIn post is very short. Consider providing more detail or context."
+            )
             score -= 0.1
         elif body_len > 3000:
             warnings.append(f"LinkedIn post length ({body_len} chars) exceeds recommended limit.")

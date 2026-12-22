@@ -135,6 +135,8 @@ Selecting **Generate X & LinkedIn Drafts** makes a separate AI request to develo
 
 If that request fails, no drafts are created and the idea remains available to retry. Use **Remove** to archive an unwanted idea from the inbox; any drafts already created from it are preserved.
 
+The inbox loads 50 ideas at a time. Select **Load more ideas** to see older items.
+
 ### Content Workspace
 
 This is the main content production area.
@@ -151,6 +153,9 @@ You can:
 - schedule approved posts
 - publish approved posts to the connected X or LinkedIn account
 - manually publish an X draft on X and record its post link when using the secondary fallback
+
+The Content workspace loads up to 50 drafts at a time for the selected platform.
+Select **Load more drafts** to continue through the list.
 
 Draft editing uses a larger text area for longer posts. When a draft has an
 image, Canta shows an **Image attached · View full screen** button instead of

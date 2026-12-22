@@ -9,10 +9,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarDays, Send } from "lucide-react";
 import { checkDraftQuality, getDrafts, getDraftImage, updateDraftStatus, scheduleDraft, publishManual, confirmManualXPublication, updateDraft, uploadDraftImage, getExperiments, deleteDraft } from "../lib/api";
 import type { ContentDraftData, AABExperimentData } from "../types";
+
+const DRAFT_PAGE_SIZE = 50;
 
 function DraftImageViewer({ draftId, onClose }: { draftId: number; onClose: () => void }) {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -83,7 +85,10 @@ function ImageViewerFrame({
 export function ContentWorkspace() {
   const [drafts, setDrafts] = useState<ContentDraftData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filterPlatform, setFilterPlatform] = useState<string>("all");
+  const [loadingMoreDrafts, setLoadingMoreDrafts] = useState(false);
+  const [hasMoreDrafts, setHasMoreDrafts] = useState(false);
+  const draftRequestVersion = useRef(0);
+  const [filterPlatform, setFilterPlatform] = useState<"all" | "x" | "linkedin">("all");
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -100,30 +105,83 @@ export function ContentWorkspace() {
   const [confirmingManualX, setConfirmingManualX] = useState(false);
   const [deletingDraftId, setDeletingDraftId] = useState<number | null>(null);
 
-  const loadDrafts = async () => {
+  const loadDrafts = useCallback(async (
+    platform: "all" | "x" | "linkedin",
+    showLoading = false,
+  ) => {
+    const requestVersion = ++draftRequestVersion.current;
+    if (showLoading) setLoading(true);
     try {
-      const [list, exps] = await Promise.all([getDrafts(), getExperiments()]);
-      setDrafts(list);
-      setExperiments(exps);
+      const list = await getDrafts(
+        DRAFT_PAGE_SIZE,
+        undefined,
+        platform === "all" ? undefined : platform,
+      );
+      if (requestVersion === draftRequestVersion.current) {
+        setDrafts(list);
+        setHasMoreDrafts(list.length === DRAFT_PAGE_SIZE);
+      }
     } catch (err) {
-      setNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to load drafts",
-      });
+      if (requestVersion === draftRequestVersion.current) {
+        setNotice({
+          type: "error",
+          text: err instanceof Error ? err.message : "Failed to load drafts",
+        });
+      }
     } finally {
-      setLoading(false);
+      if (showLoading && requestVersion === draftRequestVersion.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
-    void loadDrafts();
+    void loadDrafts(filterPlatform, true);
+  }, [filterPlatform, loadDrafts]);
+
+  useEffect(() => {
+    void getExperiments()
+      .then(setExperiments)
+      .catch((err: Error) => {
+        setNotice({
+          type: "error",
+          text: err.message || "Failed to load experiments",
+        });
+      });
   }, []);
+
+  const loadMoreDrafts = async () => {
+    const lastDraft = drafts.at(-1);
+    if (!lastDraft) return;
+    const requestVersion = draftRequestVersion.current;
+    setLoadingMoreDrafts(true);
+    try {
+      const nextDrafts = await getDrafts(
+        DRAFT_PAGE_SIZE,
+        lastDraft.id,
+        filterPlatform === "all" ? undefined : filterPlatform,
+      );
+      if (requestVersion === draftRequestVersion.current) {
+        setDrafts((current) => [...current, ...nextDrafts]);
+        setHasMoreDrafts(nextDrafts.length === DRAFT_PAGE_SIZE);
+      }
+    } catch (err) {
+      if (requestVersion === draftRequestVersion.current) {
+        setNotice({
+          type: "error",
+          text: err instanceof Error ? err.message : "Failed to load more drafts",
+        });
+      }
+    } finally {
+      setLoadingMoreDrafts(false);
+    }
+  };
 
   const handleStatusChange = async (draftId: number, status: string) => {
     try {
       await updateDraftStatus(draftId, status);
       setNotice({ type: "success", text: `Draft status updated to ${status}.` });
-      await loadDrafts();
+      await loadDrafts(filterPlatform);
     } catch (err) {
       setNotice({
         type: "error",
@@ -139,7 +197,7 @@ export function ContentWorkspace() {
         type: "success",
         text: `Quality score updated: ${(res.score * 100).toFixed(0)}%`,
       });
-      await loadDrafts();
+      await loadDrafts(filterPlatform);
     } catch (err) {
       setNotice({
         type: "error",
@@ -163,7 +221,7 @@ export function ContentWorkspace() {
       });
       setNotice({ type: "success", text: "Draft updated successfully." });
       setEditingId(null);
-      await loadDrafts();
+      await loadDrafts(filterPlatform);
     } catch {
       setNotice({ type: "error", text: "Failed to update draft." });
     }
@@ -183,7 +241,7 @@ export function ContentWorkspace() {
       await scheduleDraft(draft.id, draft.platform, d.toISOString());
       setNotice({ type: "success", text: "Draft scheduled successfully." });
       setScheduleTime("");
-      await loadDrafts();
+      await loadDrafts(filterPlatform);
     } catch {
       setNotice({ type: "error", text: "Failed to schedule draft." });
     }
@@ -193,7 +251,7 @@ export function ContentWorkspace() {
     try {
       await publishManual(draftId);
       setNotice({ type: "success", text: "Post published to the connected social account." });
-      await loadDrafts();
+      await loadDrafts(filterPlatform);
     } catch (err) {
       setNotice({
         type: "error",
@@ -213,7 +271,7 @@ export function ContentWorkspace() {
       });
       setManualXDraft(null);
       setManualXUrl("");
-      await loadDrafts();
+      await loadDrafts(filterPlatform);
     } catch (err) {
       setNotice({
         type: "error",
@@ -231,7 +289,7 @@ export function ContentWorkspace() {
       const result = await uploadDraftImage(draftId, file, setUploadProgress);
       setUploadProgress(100);
       setNotice({ type: "success", text: result.notice });
-      await loadDrafts();
+      await loadDrafts(filterPlatform);
     } catch (err) {
       setNotice({
         type: "error",
@@ -298,21 +356,24 @@ export function ContentWorkspace() {
           className={filterPlatform === "all" ? "tab-button active" : "tab-button"}
           onClick={() => setFilterPlatform("all")}
         >
-          All Drafts ({drafts.length})
+          All Drafts
+          {filterPlatform === "all" && ` (${drafts.length}${hasMoreDrafts ? "+" : ""})`}
         </button>
         <button
           type="button"
           className={filterPlatform === "x" ? "tab-button active" : "tab-button"}
           onClick={() => setFilterPlatform("x")}
         >
-          X (Twitter) Variants ({drafts.filter((d) => d.platform === "x").length})
+          X (Twitter) Variants
+          {filterPlatform === "x" && ` (${drafts.length}${hasMoreDrafts ? "+" : ""})`}
         </button>
         <button
           type="button"
           className={filterPlatform === "linkedin" ? "tab-button active" : "tab-button"}
           onClick={() => setFilterPlatform("linkedin")}
         >
-          LinkedIn Variants ({drafts.filter((d) => d.platform === "linkedin").length})
+          LinkedIn Variants
+          {filterPlatform === "linkedin" && ` (${drafts.length}${hasMoreDrafts ? "+" : ""})`}
         </button>
       </div>
 
@@ -563,6 +624,16 @@ export function ContentWorkspace() {
             </div>
           ))}
         </div>
+      )}
+      {hasMoreDrafts && (
+        <button
+          type="button"
+          className="secondary-button margin-top"
+          onClick={() => void loadMoreDrafts()}
+          disabled={loadingMoreDrafts}
+        >
+          {loadingMoreDrafts ? "Loading drafts..." : "Load more drafts"}
+        </button>
       )}
       {imagePreviewDraftId !== null && (
         <DraftImageViewer

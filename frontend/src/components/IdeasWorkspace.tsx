@@ -1,12 +1,17 @@
 import { Lightbulb, Sparkles, Trash2, Wand2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { generateDraftsForIdea, generateIdeas, getIdeas, getSourceItems, removeIdea } from "../lib/api";
 import type { ContentIdeaData, SourceItemData } from "../types";
+
+const IDEA_PAGE_SIZE = 50;
 
 export function IdeasWorkspace() {
   const [ideas, setIdeas] = useState<ContentIdeaData[]>([]);
   const [sourceItems, setSourceItems] = useState<SourceItemData[]>([]);
   const [loading, setLoading] = useState(true);
+  const ideaRequestVersion = useRef(0);
+  const [loadingMoreIdeas, setLoadingMoreIdeas] = useState(false);
+  const [hasMoreIdeas, setHasMoreIdeas] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generatingDraftId, setGeneratingDraftId] = useState<number | null>(null);
   const [removingIdeaId, setRemovingIdeaId] = useState<number | null>(null);
@@ -17,17 +22,49 @@ export function IdeasWorkspace() {
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const loadData = async () => {
+    const requestVersion = ++ideaRequestVersion.current;
     try {
-      const [ideasList, itemsList] = await Promise.all([getIdeas(), getSourceItems()]);
-      setIdeas(ideasList);
-      setSourceItems(itemsList);
+      const [ideasList, itemsList] = await Promise.all([
+        getIdeas(IDEA_PAGE_SIZE),
+        getSourceItems(),
+      ]);
+      if (requestVersion === ideaRequestVersion.current) {
+        setIdeas(ideasList);
+        setHasMoreIdeas(ideasList.length === IDEA_PAGE_SIZE);
+        setSourceItems(itemsList);
+      }
     } catch (err) {
-      setNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to load ideas",
-      });
+      if (requestVersion === ideaRequestVersion.current) {
+        setNotice({
+          type: "error",
+          text: err instanceof Error ? err.message : "Failed to load ideas",
+        });
+      }
     } finally {
-      setLoading(false);
+      if (requestVersion === ideaRequestVersion.current) setLoading(false);
+    }
+  };
+
+  const loadMoreIdeas = async () => {
+    const lastIdea = ideas.at(-1);
+    if (!lastIdea) return;
+    const requestVersion = ideaRequestVersion.current;
+    setLoadingMoreIdeas(true);
+    try {
+      const nextIdeas = await getIdeas(IDEA_PAGE_SIZE, lastIdea.id);
+      if (requestVersion === ideaRequestVersion.current) {
+        setIdeas((current) => [...current, ...nextIdeas]);
+        setHasMoreIdeas(nextIdeas.length === IDEA_PAGE_SIZE);
+      }
+    } catch (err) {
+      if (requestVersion === ideaRequestVersion.current) {
+        setNotice({
+          type: "error",
+          text: err instanceof Error ? err.message : "Failed to load more ideas",
+        });
+      }
+    } finally {
+      setLoadingMoreIdeas(false);
     }
   };
 
@@ -181,7 +218,7 @@ export function IdeasWorkspace() {
       {/* Idea Inbox List */}
       <section className="workspace-card margin-top">
         <h3>
-          <Lightbulb size={18} /> Strategic Idea Inbox ({ideas.length})
+          <Lightbulb size={18} /> Strategic Idea Inbox ({ideas.length}{hasMoreIdeas ? "+" : ""})
         </h3>
         {ideas.length === 0 ? (
           <p className="empty-state">No content ideas created yet. Use the generator above to create your first ideas.</p>
@@ -233,6 +270,16 @@ export function IdeasWorkspace() {
               </div>
             ))}
           </div>
+        )}
+        {hasMoreIdeas && (
+          <button
+            type="button"
+            className="secondary-button margin-top"
+            onClick={() => void loadMoreIdeas()}
+            disabled={loadingMoreIdeas}
+          >
+            {loadingMoreIdeas ? "Loading ideas..." : "Load more ideas"}
+          </button>
         )}
       </section>
     </div>

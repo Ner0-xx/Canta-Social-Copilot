@@ -4,13 +4,13 @@ import re
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import String, and_, case, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -68,6 +68,24 @@ class QualityCheckResponse(BaseModel):
     warnings: list[str]
 
 
+class ContentOverviewJob(BaseModel):
+    id: int
+    draft_id: int
+    platform: str
+    scheduled_at: datetime
+    title: str
+    body: str
+
+
+class ContentOverviewSummary(BaseModel):
+    pending_review_count: int
+    approved_count: int
+    published_count: int
+    attention_count: int
+    upcoming_jobs_count: int
+    upcoming_jobs: list[ContentOverviewJob]
+
+
 class ManualXPublicationRequest(BaseModel):
     post_url: str = Field(min_length=1, max_length=500)
 
@@ -99,14 +117,26 @@ def create_idea(payload: ContentIdeaCreate, session: Session = Depends(get_db)) 
 
 
 @router.get("/ideas", response_model=list[ContentIdeaData])
-def list_ideas(session: Session = Depends(get_db)) -> list[ContentIdea]:
-    return list(
-        session.scalars(
-            select(ContentIdea)
-            .where(ContentIdea.status != "archived")
-            .order_by(ContentIdea.created_at.desc(), ContentIdea.id.desc())
-        ).all()
+def list_ideas(
+    limit: int | None = Query(default=None, ge=1, le=100),
+    cursor_id: int | None = Query(default=None, ge=1),
+    session: Session = Depends(get_db),
+) -> list[ContentIdea]:
+    query = (
+        select(ContentIdea)
+        .where(ContentIdea.status != "archived")
+        .order_by(ContentIdea.id.desc())
     )
+    if cursor_id is not None:
+        if limit is None:
+            raise HTTPException(
+                status_code=422,
+                detail="A limit is required when using a pagination cursor.",
+            )
+        query = query.where(ContentIdea.id < cursor_id)
+    if limit is not None:
+        query = query.limit(limit)
+    return list(session.scalars(query).all())
 
 
 @router.delete("/ideas/{idea_id}")
@@ -280,11 +310,97 @@ async def generate_drafts_for_idea(
 
 
 @router.get("/drafts", response_model=list[ContentDraftData])
-def list_drafts(session: Session = Depends(get_db)) -> list[ContentDraft]:
-    return list(
-        session.scalars(
-            select(ContentDraft).order_by(ContentDraft.created_at.desc(), ContentDraft.id.desc())
-        ).all()
+def list_drafts(
+    limit: int | None = Query(default=None, ge=1, le=100),
+    cursor_id: int | None = Query(default=None, ge=1),
+    platform: Literal["x", "linkedin"] | None = None,
+    session: Session = Depends(get_db),
+) -> list[ContentDraft]:
+    query = select(ContentDraft)
+    if platform:
+        query = query.where(ContentDraft.platform == platform)
+    query = query.order_by(ContentDraft.id.desc())
+    if cursor_id is not None:
+        if limit is None:
+            raise HTTPException(
+                status_code=422,
+                detail="A limit is required when using a pagination cursor.",
+            )
+        query = query.where(ContentDraft.id < cursor_id)
+    if limit is not None:
+        query = query.limit(limit)
+    return list(session.scalars(query).all())
+
+
+@router.get("/summary", response_model=ContentOverviewSummary)
+def get_content_overview_summary(
+    session: Session = Depends(get_db),
+) -> ContentOverviewSummary:
+    counts = session.execute(
+        select(
+            func.coalesce(
+                func.sum(case((ContentDraft.status == "in_review", 1), else_=0)),
+                0,
+            ),
+            func.coalesce(
+                func.sum(case((ContentDraft.status == "approved", 1), else_=0)),
+                0,
+            ),
+            func.coalesce(
+                func.sum(case((ContentDraft.status == "published", 1), else_=0)),
+                0,
+            ),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                ContentDraft.status.not_in(("published", "rejected")),
+                                cast(ContentDraft.warnings, String) != "[]",
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+        )
+    ).one()
+    job_rows = session.execute(
+        select(
+            ScheduledJob.id,
+            ScheduledJob.draft_id,
+            ScheduledJob.platform,
+            ScheduledJob.scheduled_at,
+            ContentDraft.title,
+            ContentDraft.body,
+            func.count(ScheduledJob.id).over(),
+        )
+        .join(ContentDraft, ScheduledJob.draft_id == ContentDraft.id)
+        .where(ScheduledJob.status == "pending")
+        .order_by(ScheduledJob.scheduled_at, ScheduledJob.id)
+        .limit(3)
+    ).all()
+    upcoming_jobs = [
+        ContentOverviewJob(
+            id=job_id,
+            draft_id=draft_id,
+            platform=platform,
+            scheduled_at=scheduled_at,
+            title=title,
+            body=body,
+        )
+        for job_id, draft_id, platform, scheduled_at, title, body, _total in job_rows
+    ]
+
+    return ContentOverviewSummary(
+        pending_review_count=counts[0],
+        approved_count=counts[1],
+        published_count=counts[2],
+        attention_count=counts[3],
+        upcoming_jobs_count=job_rows[0][6] if job_rows else 0,
+        upcoming_jobs=upcoming_jobs,
     )
 
 

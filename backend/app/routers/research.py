@@ -153,6 +153,24 @@ async def sync_own_x_posts(
 
     expires_at = now + RESEARCH_RETENTION
     observed_count = 0
+    post_ids = {
+        post["id"]
+        for post in posts
+        if isinstance(post, dict) and isinstance(post.get("id"), str)
+    }
+    existing_posts = (
+        session.scalars(
+            select(ResearchPost).where(
+                ResearchPost.platform == "x",
+                ResearchPost.platform_post_id.in_(post_ids),
+            )
+        ).all()
+        if post_ids
+        else []
+    )
+    posts_by_id = {post.platform_post_id: post for post in existing_posts}
+    pending_snapshots: list[tuple[ResearchPost, dict[str, int]]] = []
+
     for post in posts:
         if not isinstance(post, dict) or not isinstance(post.get("id"), str):
             continue
@@ -180,12 +198,7 @@ async def sync_own_x_posts(
         except ValueError:
             published_at = None
 
-        research_post = session.scalar(
-            select(ResearchPost).where(
-                ResearchPost.platform == "x",
-                ResearchPost.platform_post_id == post_id,
-            )
-        )
+        research_post = posts_by_id.get(post_id)
         if research_post is None:
             research_post = ResearchPost(
                 platform="x",
@@ -193,21 +206,27 @@ async def sync_own_x_posts(
                 first_observed_at=now,
             )
             session.add(research_post)
+            posts_by_id[post_id] = research_post
         research_post.post_url = f"https://x.com/{username}/status/{post_id}"
         research_post.text = str(post.get("text", ""))[:10000]
         research_post.published_at = published_at
         research_post.last_observed_at = now
         research_post.expires_at = expires_at
-        session.flush()
-        session.add(
+        pending_snapshots.append((research_post, normalized_metrics))
+        observed_count += 1
+
+    session.flush()
+    session.add_all(
+        [
             ResearchPostMetricSnapshot(
                 research_post_id=research_post.id,
-                metrics=normalized_metrics,
+                metrics=metrics,
                 observed_at=now,
                 expires_at=expires_at,
             )
-        )
-        observed_count += 1
+            for research_post, metrics in pending_snapshots
+        ]
+    )
 
     record_audit_event(
         session,

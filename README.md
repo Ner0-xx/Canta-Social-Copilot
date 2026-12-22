@@ -128,11 +128,28 @@ revision metadata without applying or validating a migration.
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
 Open `http://127.0.0.1:5173` in your browser for local development.
+
+### Quality Checks
+
+Run the same checks locally that CI runs:
+
+```bash
+cd backend
+python -m ruff check app tests
+python -m pytest -q
+
+cd ../frontend
+npm ci
+npm run lint
+npm run build
+```
+
+GitHub Actions runs these backend and frontend checks on pushes and pull requests.
 
 ### Environment Configuration
 

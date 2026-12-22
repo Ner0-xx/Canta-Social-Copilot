@@ -11,6 +11,8 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker, with_loader_c
 from app.auth import verify_jwt
 from app.config import get_settings
 
+WORKSPACE_REFERENCE_BATCH_SIZE = 500
+
 
 class Base(DeclarativeBase):
     pass
@@ -99,19 +101,16 @@ def _validate_workspace_writes(session: Session, _flush_context, _instances) -> 
             ):
                 raise RuntimeError("Cannot modify data owned by another workspace.")
 
+        references_by_target: dict[tuple[type, str], set[object]] = {}
+        mappers_by_table = {
+            mapper.local_table: mapper for mapper in Base.registry.mappers
+        }
         for instance in session.new.union(session.dirty):
             if not getattr(type(instance), "__workspace_scoped__", False):
                 continue
             mapper = sa_inspect(type(instance))
             for foreign_key in mapper.local_table.foreign_keys:
-                target_mapper = next(
-                    (
-                        registered_mapper
-                        for registered_mapper in Base.registry.mappers
-                        if registered_mapper.local_table is foreign_key.column.table
-                    ),
-                    None,
-                )
+                target_mapper = mappers_by_table.get(foreign_key.column.table)
                 if (
                     target_mapper is None
                     or not getattr(
@@ -122,16 +121,32 @@ def _validate_workspace_writes(session: Session, _flush_context, _instances) -> 
                 foreign_key_value = getattr(instance, foreign_key.parent.key)
                 if foreign_key_value is None:
                     continue
-                target = session.scalar(
-                    select(target_mapper.class_).where(
-                        getattr(target_mapper.class_, foreign_key.column.key)
-                        == foreign_key_value
+                reference_key = (target_mapper.class_, foreign_key.column.key)
+                references_by_target.setdefault(reference_key, set()).add(
+                    foreign_key_value
+                )
+
+        for (target_model, target_column_name), values in references_by_target.items():
+            target_column = getattr(target_model, target_column_name)
+            reference_values = list(values)
+            existing_values: set[object] = set()
+            for start in range(0, len(reference_values), WORKSPACE_REFERENCE_BATCH_SIZE):
+                existing_values.update(
+                    getattr(target, target_column_name)
+                    for target in session.scalars(
+                        select(target_model).where(
+                            target_column.in_(
+                                reference_values[
+                                    start : start + WORKSPACE_REFERENCE_BATCH_SIZE
+                                ]
+                            )
+                        )
                     )
                 )
-                if target is None:
-                    raise RuntimeError(
-                        "Tenant-scoped records cannot reference another workspace's data."
-                    )
+            if existing_values != values:
+                raise RuntimeError(
+                    "Tenant-scoped records cannot reference another workspace's data."
+                )
 
 
 def _user_id_from_claims(user_claims: object) -> str:

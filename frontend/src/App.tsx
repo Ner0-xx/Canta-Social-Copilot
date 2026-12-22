@@ -15,19 +15,8 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 
-import { CalendarWorkspace } from "./components/CalendarWorkspace";
-import { SettingsWorkspace } from "./components/SettingsWorkspace";
-import { ContentWorkspace } from "./components/ContentWorkspace";
-import { IdeasWorkspace } from "./components/IdeasWorkspace";
-import { SourcesWorkspace } from "./components/SourcesWorkspace";
-import { StrategyWorkspace } from "./components/StrategyWorkspace";
-import { AnalyticsWorkspace } from "./components/AnalyticsWorkspace";
-import { EngagementWorkspace } from "./components/EngagementWorkspace";
-import { DirectMessagesWorkspace } from "./components/DirectMessagesWorkspace";
-import { OverviewWorkspace } from "./components/OverviewWorkspace";
-import { ResearchWorkspace } from "./components/ResearchWorkspace";
 import { Brand } from "./components/Brand";
 import { Login } from "./components/Login";
 import { SetPassword } from "./components/SetPassword";
@@ -39,6 +28,62 @@ import {
   type ReleaseLevel,
   type Strategy,
 } from "./types";
+
+const CalendarWorkspace = lazy(() =>
+  import("./components/CalendarWorkspace").then((module) => ({
+    default: module.CalendarWorkspace,
+  })),
+);
+const SettingsWorkspace = lazy(() =>
+  import("./components/SettingsWorkspace").then((module) => ({
+    default: module.SettingsWorkspace,
+  })),
+);
+const ContentWorkspace = lazy(() =>
+  import("./components/ContentWorkspace").then((module) => ({
+    default: module.ContentWorkspace,
+  })),
+);
+const IdeasWorkspace = lazy(() =>
+  import("./components/IdeasWorkspace").then((module) => ({
+    default: module.IdeasWorkspace,
+  })),
+);
+const SourcesWorkspace = lazy(() =>
+  import("./components/SourcesWorkspace").then((module) => ({
+    default: module.SourcesWorkspace,
+  })),
+);
+const StrategyWorkspace = lazy(() =>
+  import("./components/StrategyWorkspace").then((module) => ({
+    default: module.StrategyWorkspace,
+  })),
+);
+const AnalyticsWorkspace = lazy(() =>
+  import("./components/AnalyticsWorkspace").then((module) => ({
+    default: module.AnalyticsWorkspace,
+  })),
+);
+const EngagementWorkspace = lazy(() =>
+  import("./components/EngagementWorkspace").then((module) => ({
+    default: module.EngagementWorkspace,
+  })),
+);
+const DirectMessagesWorkspace = lazy(() =>
+  import("./components/DirectMessagesWorkspace").then((module) => ({
+    default: module.DirectMessagesWorkspace,
+  })),
+);
+const OverviewWorkspace = lazy(() =>
+  import("./components/OverviewWorkspace").then((module) => ({
+    default: module.OverviewWorkspace,
+  })),
+);
+const ResearchWorkspace = lazy(() =>
+  import("./components/ResearchWorkspace").then((module) => ({
+    default: module.ResearchWorkspace,
+  })),
+);
 
 const releaseLevels: Array<{ value: ReleaseLevel; label: string }> = [
   { value: "observe", label: "Observe" },
@@ -413,31 +458,29 @@ export default function App() {
         )}
 
         <main>
-          {activeTab === "overview" && (
-            <OverviewWorkspace
-              onNavigate={(tab) => {
-                navigateToTab(tab);
-              }}
-            />
-          )}
-          {activeTab === "strategy" && (
-            <StrategyWorkspace
-              strategy={strategy}
-              saving={saving}
-              saveState={strategySaveState}
-              onChange={updateStrategy}
-              onSave={() => void handleSave()}
-            />
-          )}
-          {activeTab === "sources" && <SourcesWorkspace />}
-          {activeTab === "ideas" && <IdeasWorkspace />}
-          {activeTab === "research" && <ResearchWorkspace />}
-          {activeTab === "content" && <ContentWorkspace />}
-          {activeTab === "calendar" && <CalendarWorkspace />}
-          {activeTab === "engagement" && <EngagementWorkspace />}
-          {activeTab === "inbox" && <DirectMessagesWorkspace />}
-          {activeTab === "analytics" && <AnalyticsWorkspace />}
-          {activeTab === "settings" && <SettingsWorkspace />}
+          <Suspense fallback={<div className="workspace-card">Loading workspace...</div>}>
+            {activeTab === "overview" && (
+              <OverviewWorkspace onNavigate={navigateToTab} />
+            )}
+            {activeTab === "strategy" && (
+              <StrategyWorkspace
+                strategy={strategy}
+                saving={saving}
+                saveState={strategySaveState}
+                onChange={updateStrategy}
+                onSave={() => void handleSave()}
+              />
+            )}
+            {activeTab === "sources" && <SourcesWorkspace />}
+            {activeTab === "ideas" && <IdeasWorkspace />}
+            {activeTab === "research" && <ResearchWorkspace />}
+            {activeTab === "content" && <ContentWorkspace />}
+            {activeTab === "calendar" && <CalendarWorkspace />}
+            {activeTab === "engagement" && <EngagementWorkspace />}
+            {activeTab === "inbox" && <DirectMessagesWorkspace />}
+            {activeTab === "analytics" && <AnalyticsWorkspace />}
+            {activeTab === "settings" && <SettingsWorkspace />}
+          </Suspense>
         </main>
       </div>
     </div>
