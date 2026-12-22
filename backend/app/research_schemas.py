@@ -8,6 +8,7 @@ class ResearchRunRequest(BaseModel):
     question: str = Field(min_length=8, max_length=500)
     source_item_ids: list[int] = Field(default_factory=list, max_length=5)
     include_own_x_posts: bool = False
+    include_web_search: bool = False
 
 
 class ResearchFinding(BaseModel):

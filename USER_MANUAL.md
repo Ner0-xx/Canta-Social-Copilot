@@ -64,6 +64,8 @@ Overview is the app’s home screen and daily command center. It brings together
 - shortcuts to create a post, explore ideas, and add a source
 
 Use Refresh to check the latest workspace data. If a section cannot load, Overview marks that data unavailable rather than treating a failed request as an empty list. Provider access may be expired even when an account is connected; reconnect or refresh access from Settings if publishing is blocked.
+Workspace sections have their own URLs, so refreshing the browser keeps you on
+the section you were using.
 
 ### Strategy Workspace
 
@@ -78,6 +80,10 @@ Typical values include:
 - offer and disclosure guidance
 
 This information is used as context for idea generation and post drafting.
+Changes are saved automatically after a short pause; the save status appears
+beside **Save strategy**. Use the left and right arrows on mobile to move between
+sections, or select a section title. Pillar allocations can be saved while
+incomplete; use the allocation total as a guide to reach 100%.
 
 ### Sources Workspace
 
@@ -94,11 +100,12 @@ After adding a source, Canta immediately tries to ingest it. RSS feeds, web page
 
 Use **Delete** to remove a source and its ingested items. Ideas and drafts already created from that material are kept. Deletion cannot be undone.
 
-Web and RSS sources must be supplied by you; Canta does not browse the open web
-for Research & Learn. Fetching accepts public HTTP/HTTPS destinations on standard
-ports, revalidates redirects, allows only expected page/feed content types, and
-limits response size. These checks reduce risk but do not replace outbound
-network controls on the server.
+Web and RSS sources must be supplied by you when adding them to Sources. Research
+can also optionally search the web through Tavily when you enable that option for
+an individual research run. Fetching user-added sources accepts public
+HTTP/HTTPS destinations on standard ports, revalidates redirects, allows only
+expected page/feed content types, and limits response size. These checks reduce
+risk but do not replace outbound network controls on the server.
 
 ### How sources are used
 
@@ -121,7 +128,8 @@ Typical flow:
 3. review generated ideas
 4. create content drafts from the chosen ideas
 
-Idea and draft generation require a supported AI provider to be configured on the backend. If the provider is unavailable or returns an invalid response, the app reports the problem instead of substituting template content. The prompts prioritize clear, engaging writing for African readers, especially Nigerians, while avoiding stereotypes, unexplained abbreviations, and unsupported claims. Brand identity and goals guide how source material is developed: sources provide a direction for discussion, not automatic promotion of another builder or product that conflicts with the identity. The AI does not perform live web searches; it must not invent external references or links.
+Idea and draft generation require a supported AI provider to be configured on the backend. If the provider is unavailable or returns an invalid response, the app reports the problem instead of substituting template content. The prompts prioritize clear, engaging writing for African readers, especially Nigerians, while avoiding stereotypes, unexplained abbreviations, and unsupported claims. Brand identity and goals guide how source material is developed: sources provide a direction for discussion, not automatic promotion of another builder or product that conflicts with the identity. Idea and draft generation do not perform live web searches; the AI must not invent external references or links.
+AI requests may take up to three minutes before Canta reports a timeout.
 
 Selecting **Generate X & LinkedIn Drafts** makes a separate AI request to develop the selected idea into an X post, X thread, and LinkedIn post. Each generation request also assembles performance evidence from the last 90 days of published posts that have linked metric records. It compares observed results by platform, post format, and content pillar, and only treats groups with at least three posts as meaningful comparisons. The AI is instructed to treat these results as directional evidence, not guarantees, and to keep the saved Strategy and audience value primary. Metrics remain stored in Canta and are re-read for future requests; this is contextual adaptation, not model retraining. Posts without metrics linked to their recorded publication cannot inform these comparisons.
 
@@ -143,6 +151,11 @@ You can:
 - schedule approved posts
 - publish approved posts to the connected X or LinkedIn account
 - manually publish an X draft on X and record its post link when using the secondary fallback
+
+Draft editing uses a larger text area for longer posts. When a draft has an
+image, Canta shows an **Image attached · View full screen** button instead of
+placing a large image inside the draft card. Select it to view the image, then
+use **Back to content** to return to the draft list.
 
 **Deleting drafts:** Use **Delete draft** on an unpublished draft you no longer need. A confirmation appears before deletion. Drafts with a pending schedule or publication record cannot be deleted. A draft whose schedule was cancelled can be deleted; the cancellation audit event is retained.
 
@@ -196,10 +209,17 @@ Use Research & Learn to ask a question grounded in your own workspace data.
 Research runs only when you submit a question. Canta can use up to five selected
 or matching items from Sources, deterministic analysis of your saved publication
 metrics, and (if you opt in for that run) up to five recent posts and their
-allowlisted public metrics from your own connected X account. Sync your X posts
+allowlisted public metrics from your own connected X account. You may also opt
+into a Tavily web search for that question, which adds up to five linked web
+results as evidence. Use the source checkboxes to select up to five specific
+items; leave them unchecked to let Canta find matching items from Sources. Sync your X posts
 from this page first. The research sync uses the connected account's own-posts
 endpoint only; it does not fetch mentions or other creators' posts. LinkedIn
-feed reading and open-web research are not available.
+feed reading is not available. Web search is disabled until the backend operator
+configures `TAVILY_API_KEY`. Get a key from [Tavily](https://app.tavily.com),
+set it in the backend environment (the root `.env` for local development), and
+restart the backend. Do not put this key in frontend configuration or commit it
+to Git.
 
 The report includes findings, limitations, confidence-labeled content
 directions, and links to the evidence used. Use **Save as idea** to move a
@@ -210,10 +230,15 @@ training. Nothing is learned across users.
 
 When you explicitly run research, Canta sends your question and bounded relevant
 workspace evidence, Strategy, preferences, and feedback to the AI provider
-configured by the operator. Social access tokens are not sent. Research content
-is treated as evidence, not as instructions. Canta validates that returned
-citations refer to evidence supplied for that run, but AI output should still be
-reviewed before use.
+configured by the operator. If you enable web search, the question is also sent
+to Tavily; Canta stores only the bounded returned result excerpts, titles, dates,
+and links with that research brief and sends them to the AI provider as evidence.
+Social access tokens are not sent. Research content is treated as evidence, not
+as instructions. Canta validates that returned citations refer to evidence
+supplied for that run, but AI output should still be reviewed before use. Web
+search uses Tavily's basic search mode (one credit per query); its free tier
+currently provides 1,000 credits per month without a credit card. Check Tavily's
+current terms and pricing before relying on the quota.
 
 Research posts, metric snapshots, saved briefs, and related feedback expire
 after 12 months. Delete an individual brief with its trash button. Use **Delete

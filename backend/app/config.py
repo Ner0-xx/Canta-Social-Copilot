@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     inference_base_url: str = ""
     inference_api_key: str = ""
     inference_model: str = ""
+    tavily_api_key: str = ""
     linkedin_client_id: str = ""
     linkedin_client_secret: str = ""
     x_client_id: str = ""

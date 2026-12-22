@@ -1,5 +1,7 @@
+import asyncio
 from datetime import datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 
@@ -104,6 +106,141 @@ def test_research_rejects_missing_evidence_and_unselected_workspace_sources(clie
         json={"question": "What should I learn from this?"},
     )
     assert no_evidence.status_code == 422
+
+
+def test_tavily_search_returns_bounded_http_evidence_and_rejects_unsafe_urls(monkeypatch):
+    from app.services.web_search import TavilySearchService
+
+    captured = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "results": [
+                    {
+                        "title": "Useful source",
+                        "url": "https://example.com/article",
+                        "content": f"  {'Supported web evidence. ' * 60} ",
+                        "published_date": "2026-12-01",
+                    },
+                    {
+                        "title": "Unsafe link",
+                        "url": "javascript:alert(1)",
+                        "content": "This must not become a citation.",
+                    },
+                    {
+                        "title": "Credential link",
+                        "url": "https://user:pass@example.com/",
+                        "content": "This must not become a citation either.",
+                    },
+                ]
+            }
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, url, json):
+            captured["url"] = url
+            captured["payload"] = json
+            return FakeResponse()
+
+    monkeypatch.setattr("app.services.web_search.httpx.AsyncClient", FakeClient)
+    evidence = asyncio.run(TavilySearchService("test-key").search("research question"))
+
+    assert captured["url"] == "https://api.tavily.com/search"
+    assert captured["payload"]["api_key"] == "test-key"
+    assert captured["payload"]["query"] == "research question"
+    assert captured["payload"]["search_depth"] == "basic"
+    assert captured["payload"]["max_results"] == 5
+    assert evidence == [
+        {
+            "id": "web-search-1",
+            "kind": "web-search-result",
+            "title": "Useful source",
+            "url": "https://example.com/article",
+            "excerpt": "Supported web evidence. " * 41 + "Supported web ev",
+            "published_at": "2026-12-01",
+        }
+    ]
+    assert len(evidence[0]["excerpt"]) == 1000
+
+
+def test_tavily_search_requires_backend_api_key():
+    from app.services.web_search import TavilySearchService, WebSearchError
+
+    with pytest.raises(WebSearchError, match="TAVILY_API_KEY") as error:
+        asyncio.run(TavilySearchService("").search("research question"))
+
+    assert error.value.status_code == 503
+
+
+def test_research_run_can_use_web_results_without_workspace_sources(client, monkeypatch):
+    from app.routers import research as research_router
+
+    captured = {}
+
+    class FakeTavilySearchService:
+        is_configured = True
+
+        async def search(self, query):
+            captured["query"] = query
+            return [
+                {
+                    "id": "web-search-1",
+                    "kind": "web-search-result",
+                    "title": "Research source",
+                    "url": "https://example.com/research",
+                    "excerpt": "Evidence from the public web.",
+                    "published_at": "2026-12-01",
+                }
+            ]
+
+    async def fake_generate(question, evidence, *_args):
+        captured["question"] = question
+        captured["evidence"] = evidence
+        return _mock_research_report(evidence)
+
+    monkeypatch.setattr(research_router, "TavilySearchService", FakeTavilySearchService)
+    monkeypatch.setattr(research_router.llm_service, "generate_research_report", fake_generate)
+
+    response = client.post(
+        "/api/research/runs",
+        json={
+            "question": "What evidence supports this topic?",
+            "include_web_search": True,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert captured["query"] == "What evidence supports this topic?"
+    assert captured["question"] == captured["query"]
+    assert captured["evidence"][0]["kind"] == "web-search-result"
+    assert result["evidence_catalog"][0]["url"] == "https://example.com/research"
+
+
+def test_web_search_status_reports_provider_configuration(client, monkeypatch):
+    from app.routers import research as research_router
+
+    class ConfiguredSearch:
+        is_configured = True
+
+    monkeypatch.setattr(research_router, "TavilySearchService", ConfiguredSearch)
+
+    response = client.get("/api/research/web-search/status")
+
+    assert response.status_code == 200
+    assert response.json() == {"available": True}
 
 
 def test_research_validates_citations_returned_by_provider(client, monkeypatch):

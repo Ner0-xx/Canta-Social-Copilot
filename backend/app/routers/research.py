@@ -34,8 +34,10 @@ from app.services.research_agent import (
     RESEARCH_RETENTION,
     _now_utc_naive,
     build_research_evidence,
+    limit_research_evidence,
     purge_expired_research,
 )
+from app.services.web_search import TavilySearchService, WebSearchError
 from app.services.x_oauth import XCredentialError, get_valid_x_access_token
 from app.services.x_service import XAPIError, XService
 
@@ -65,6 +67,11 @@ def get_workspace_memory(
         content=memory.content if memory else "",
         updated_at=memory.updated_at if memory else None,
     )
+
+
+@router.get("/web-search/status")
+def get_web_search_status() -> dict[str, bool]:
+    return {"available": TavilySearchService().is_configured}
 
 
 @router.put("/memory", response_model=WorkspaceMemoryData)
@@ -305,12 +312,19 @@ async def create_research_run(
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    if payload.include_web_search:
+        try:
+            evidence.extend(await TavilySearchService().search(payload.question))
+        except WebSearchError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+        evidence = limit_research_evidence(evidence)
+
     if not evidence:
         raise HTTPException(
             status_code=422,
             detail=(
                 "No workspace evidence was found. Add or select source material, "
-                "record publication metrics, or sync your own X posts first."
+                "record publication metrics, sync your own X posts, or enable web search."
             ),
         )
 

@@ -15,7 +15,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CalendarWorkspace } from "./components/CalendarWorkspace";
 import { SettingsWorkspace } from "./components/SettingsWorkspace";
@@ -48,9 +48,41 @@ const releaseLevels: Array<{ value: ReleaseLevel; label: string }> = [
   { value: "schedule", label: "Schedule" },
 ];
 
+type WorkspaceTab =
+  | "overview"
+  | "strategy"
+  | "sources"
+  | "ideas"
+  | "research"
+  | "content"
+  | "calendar"
+  | "engagement"
+  | "inbox"
+  | "analytics"
+  | "settings";
+
+const workspacePaths: Record<WorkspaceTab, string> = {
+  overview: "/",
+  strategy: "/strategy",
+  sources: "/sources",
+  ideas: "/ideas",
+  research: "/research",
+  content: "/content",
+  calendar: "/calendar",
+  engagement: "/engagement",
+  inbox: "/inbox",
+  analytics: "/analytics",
+  settings: "/settings",
+};
+
+function workspaceTabFromPath(pathname: string): WorkspaceTab {
+  const entry = Object.entries(workspacePaths).find(([, path]) => path === pathname);
+  return (entry?.[0] as WorkspaceTab | undefined) ?? "overview";
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<"overview" | "strategy" | "sources" | "ideas" | "research" | "content" | "calendar" | "engagement" | "inbox" | "analytics" | "settings">(() =>
-    window.location.pathname.replace(/\/$/, "") === "/settings" ? "settings" : "overview",
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() =>
+    workspaceTabFromPath(window.location.pathname.replace(/\/$/, "") || "/"),
   );
   const [strategy, setStrategy] = useState<Strategy>(emptyStrategy);
   const [settings, setSettings] = useState<AppSettings>({
@@ -59,7 +91,14 @@ export default function App() {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [strategyReady, setStrategyReady] = useState(false);
+  const [strategySaveState, setStrategySaveState] = useState<
+    "pending" | "saving" | "saved" | "error"
+  >("saved");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const strategyVersion = useRef(0);
+  const savedStrategySnapshot = useRef("");
+  const strategySaveQueue = useRef<Promise<void>>(Promise.resolve());
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(
     null,
   );
@@ -71,34 +110,92 @@ export default function App() {
     completePasswordSetup,
   } = useAuth();
 
+  const navigateToTab = (tab: WorkspaceTab) => {
+    setActiveTab(tab);
+    setMobileNavOpen(false);
+    if (window.location.pathname !== workspacePaths[tab]) {
+      window.history.pushState({}, "", workspacePaths[tab]);
+    }
+  };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setActiveTab(
+        workspaceTabFromPath(window.location.pathname.replace(/\/$/, "") || "/"),
+      );
+      setMobileNavOpen(false);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
   useEffect(() => {
     if (!session) return;
-    
+
     Promise.all([getStrategy(), getSettings()])
       .then(([strategyData, settingsData]) => {
+        savedStrategySnapshot.current = JSON.stringify(strategyData);
         setStrategy(strategyData);
         setSettings(settingsData);
+        setStrategyReady(true);
       })
       .catch((error: Error) => setNotice({ type: "error", text: error.message }))
       .finally(() => setLoading(false));
   }, [session]);
 
-  const handleSave = async () => {
-    setSaving(true);
-    setNotice(null);
-    try {
-      const saved = await saveStrategy(strategy);
-      setStrategy(saved);
-      setNotice({ type: "success", text: "Strategy saved." });
-    } catch (error) {
-      setNotice({
-        type: "error",
-        text: error instanceof Error ? error.message : "Unable to save strategy.",
-      });
-    } finally {
-      setSaving(false);
-    }
+  const saveStrategySnapshot = useCallback((snapshot: Strategy, version: number) => {
+    const operation = strategySaveQueue.current.then(async () => {
+      if (
+        version !== strategyVersion.current
+        || JSON.stringify(snapshot) === savedStrategySnapshot.current
+      ) return;
+      setSaving(true);
+      setStrategySaveState("saving");
+      try {
+        const saved = await saveStrategy(snapshot);
+        if (version === strategyVersion.current) {
+          savedStrategySnapshot.current = JSON.stringify(saved);
+          setStrategy(saved);
+          setStrategySaveState("saved");
+          setNotice(null);
+        }
+      } catch (error) {
+        if (version === strategyVersion.current) {
+          setStrategySaveState("error");
+          setNotice({
+            type: "error",
+            text: error instanceof Error ? error.message : "Unable to save strategy.",
+          });
+        }
+      } finally {
+        setSaving(false);
+      }
+    });
+    strategySaveQueue.current = operation;
+    return operation;
+  }, []);
+
+  const updateStrategy = (next: Strategy) => {
+    strategyVersion.current += 1;
+    setStrategy(next);
+    setStrategySaveState("pending");
   };
+
+  const handleSave = () => {
+    void saveStrategySnapshot(strategy, strategyVersion.current);
+  };
+
+  useEffect(() => {
+    if (!strategyReady || JSON.stringify(strategy) === savedStrategySnapshot.current) return;
+    const snapshot = strategy;
+    const version = strategyVersion.current;
+    setStrategySaveState("pending");
+    const timeout = window.setTimeout(
+      () => void saveStrategySnapshot(snapshot, version),
+      800,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [strategy, strategyReady, saveStrategySnapshot]);
 
   const updateReleaseLevel = async (releaseLevel: ReleaseLevel) => {
     const previous = settings;
@@ -174,91 +271,61 @@ export default function App() {
             icon={<LayoutDashboard size={18} />}
             label="Overview"
             active={activeTab === "overview"}
-            onClick={() => {
-              setActiveTab("overview");
-              setMobileNavOpen(false);
-            }}
+            onClick={() => navigateToTab("overview")}
           />
           <NavItem
             icon={<ShieldCheck size={18} />}
             label="Strategy"
             active={activeTab === "strategy"}
-            onClick={() => {
-              setActiveTab("strategy");
-              setMobileNavOpen(false);
-            }}
+            onClick={() => navigateToTab("strategy")}
           />
           <NavItem
             icon={<BookOpenText size={18} />}
             label="Sources"
             active={activeTab === "sources"}
-            onClick={() => {
-              setActiveTab("sources");
-              setMobileNavOpen(false);
-            }}
+            onClick={() => navigateToTab("sources")}
           />
           <NavItem
             icon={<Sparkles size={18} />}
             label="Ideas"
             active={activeTab === "ideas"}
-            onClick={() => {
-              setActiveTab("ideas");
-              setMobileNavOpen(false);
-            }}
+            onClick={() => navigateToTab("ideas")}
           />
           <NavItem
             icon={<BrainCircuit size={18} />}
             label="Research"
             active={activeTab === "research"}
-            onClick={() => {
-              setActiveTab("research");
-              setMobileNavOpen(false);
-            }}
+            onClick={() => navigateToTab("research")}
           />
           <NavItem
             icon={<FilePenLine size={18} />}
             label="Content"
             active={activeTab === "content"}
-            onClick={() => {
-              setActiveTab("content");
-              setMobileNavOpen(false);
-            }}
+            onClick={() => navigateToTab("content")}
           />
           <NavItem
             icon={<CalendarDays size={18} />}
             label="Calendar"
             active={activeTab === "calendar"}
-            onClick={() => {
-              setActiveTab("calendar");
-              setMobileNavOpen(false);
-            }}
+            onClick={() => navigateToTab("calendar")}
           />
           <NavItem
             icon={<Users size={18} />}
             label="Engagement"
             active={activeTab === "engagement"}
-            onClick={() => {
-              setActiveTab("engagement");
-              setMobileNavOpen(false);
-            }}
+            onClick={() => navigateToTab("engagement")}
           />
           <NavItem
             icon={<Inbox size={18} />}
             label="X Inbox"
             active={activeTab === "inbox"}
-            onClick={() => {
-              setActiveTab("inbox");
-              setMobileNavOpen(false);
-            }}
+            onClick={() => navigateToTab("inbox")}
           />
           <NavItem
             icon={<BarChart3 size={18} />}
             label="Analytics"
             active={activeTab === "analytics"}
-            onClick={() => {
-              setActiveTab("analytics");
-              setMobileNavOpen(false);
-            }}
+            onClick={() => navigateToTab("analytics")}
           />
         </nav>
 
@@ -267,10 +334,7 @@ export default function App() {
             icon={<Settings size={18} />} 
             label="Settings" 
             active={activeTab === "settings"}
-            onClick={() => {
-              setActiveTab("settings");
-              setMobileNavOpen(false);
-            }}
+            onClick={() => navigateToTab("settings")}
           />
           <NavItem icon={<CircleHelp size={18} />} label="Help" disabled />
         </div>
@@ -352,8 +416,7 @@ export default function App() {
           {activeTab === "overview" && (
             <OverviewWorkspace
               onNavigate={(tab) => {
-                setActiveTab(tab);
-                setMobileNavOpen(false);
+                navigateToTab(tab);
               }}
             />
           )}
@@ -361,7 +424,8 @@ export default function App() {
             <StrategyWorkspace
               strategy={strategy}
               saving={saving}
-              onChange={setStrategy}
+              saveState={strategySaveState}
+              onChange={updateStrategy}
               onSave={() => void handleSave()}
             />
           )}

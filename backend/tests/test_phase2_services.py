@@ -533,7 +533,7 @@ def test_llm_provider_errors_distinguish_timeout_and_unavailable_model(monkeypat
         with pytest.raises(LLMGenerationError) as error:
             await llm.generate_ideas("AI Trends", "Source content.")
         assert error.value.status_code == 504
-        assert "timed out after 120 seconds" in str(error.value)
+        assert "timed out after 180 seconds" in str(error.value)
 
     asyncio.run(check_timeout())
 
@@ -557,7 +557,7 @@ def test_llm_provider_errors_distinguish_timeout_and_unavailable_model(monkeypat
     asyncio.run(check_unavailable())
 
 
-def test_openai_compatible_request_timeout_is_120_seconds(monkeypatch):
+def test_llm_request_timeout_is_180_seconds(monkeypatch):
     timeouts = []
 
     class FakeResponse:
@@ -565,7 +565,7 @@ def test_openai_compatible_request_timeout_is_120_seconds(monkeypatch):
             pass
 
         def json(self):
-            return {"choices": [{"message": {"content": "ok"}}]}
+            return {"choices": [{"message": {"content": "ok"}}], "response": "ok"}
 
     class FakeAsyncClient:
         def __init__(self, *, timeout):
@@ -584,9 +584,13 @@ def test_openai_compatible_request_timeout_is_120_seconds(monkeypatch):
     result = asyncio.run(
         LLMService(Settings(inference_provider="openai"))._call_openai_compatible("prompt")
     )
+    ollama_result = asyncio.run(
+        LLMService(Settings(inference_provider="ollama"))._call_ollama("prompt")
+    )
 
     assert result == "ok"
-    assert timeouts == [120.0]
+    assert ollama_result == "ok"
+    assert timeouts == [180.0, 180.0]
 
 
 def test_quality_evaluator():

@@ -6,6 +6,7 @@ import {
   deleteResearchRun,
   getResearchHistory,
   getSourceItems,
+  getWebSearchStatus,
   getWorkspaceMemory,
   rateResearchRun,
   runWorkspaceResearch,
@@ -22,6 +23,8 @@ export function ResearchWorkspace() {
   const [question, setQuestion] = useState("");
   const [selectedSourceIds, setSelectedSourceIds] = useState<number[]>([]);
   const [includeXPosts, setIncludeXPosts] = useState(false);
+  const [includeWebSearch, setIncludeWebSearch] = useState(false);
+  const [webSearchAvailable, setWebSearchAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -33,15 +36,17 @@ export function ResearchWorkspace() {
 
   const loadWorkspace = async () => {
     try {
-      const [sourceItems, history, saved] = await Promise.all([
+      const [sourceItems, history, saved, webSearchStatus] = await Promise.all([
         getSourceItems(),
         getResearchHistory(),
         getWorkspaceMemory(),
+        getWebSearchStatus(),
       ]);
       setSources(sourceItems);
       setRuns(history);
       setMemory(saved.content);
       setSavedMemory(saved.content);
+      setWebSearchAvailable(webSearchStatus.available);
     } catch (error) {
       setNotice({
         type: "error",
@@ -125,6 +130,7 @@ export function ResearchWorkspace() {
         question: question.trim(),
         source_item_ids: selectedSourceIds,
         include_own_x_posts: includeXPosts,
+        include_web_search: includeWebSearch,
       });
       setRuns((existing) => [result, ...existing.filter((run) => run.id !== result.id)]);
       setQuestion("");
@@ -231,7 +237,7 @@ export function ResearchWorkspace() {
       <section className="workspace-card margin-top">
         <h3><Search size={18} /> Run evidence-based research</h3>
         <p className="research-help">
-          Canta searches selected or matching sources, your saved performance metrics, and optionally your own recent X posts. It does not browse the open web or collect other accounts’ posts.
+          Canta searches selected or matching sources, your saved performance metrics, and optionally your own recent X posts. You can also opt in to a Tavily web search for this question.
         </p>
         <form className="form-group" onSubmit={(event) => void handleResearch(event)}>
           <label htmlFor="research-question">What do you want to understand?</label>
@@ -245,21 +251,42 @@ export function ResearchWorkspace() {
             onChange={(event) => setQuestion(event.target.value)}
             placeholder="e.g. Which practical lessons from my sources fit the patterns in my recent X posts?"
           />
-          <label htmlFor="research-sources">Use specific source items (optional; up to 5; leave empty to search by your question)</label>
-          <select
-            id="research-sources"
-            multiple
-            size={Math.min(6, Math.max(3, sources.length))}
-            value={selectedSourceIds.map(String)}
-            onChange={(event) => setSelectedSourceIds(
-              Array.from(event.target.selectedOptions, (option) => Number(option.value)).slice(0, 5),
+          <div className="research-source-picker">
+            <div className="research-source-picker-heading">
+              <span>Select sources (optional; up to 5)</span>
+              <span>{selectedSourceIds.length}/5 selected</span>
+            </div>
+            {sources.length > 0 ? (
+              <div className="research-source-list" role="group" aria-label="Research sources">
+                {sources.map((source) => {
+                  const selected = selectedSourceIds.includes(source.id);
+                  return (
+                    <label className="research-source-option" key={source.id}>
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        disabled={!selected && selectedSourceIds.length >= 5}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setSelectedSourceIds((current) => {
+                            if (checked && current.length < 5) return [...current, source.id];
+                            return current.filter((id) => id !== source.id);
+                          });
+                        }}
+                      />
+                      <span className="research-source-option-copy">
+                        <strong>{source.title}</strong>
+                        {source.url && <span>{source.url}</span>}
+                        {source.content && <p>{source.content.slice(0, 180)}</p>}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="research-help">No source items yet. Add a note, URL, or RSS source in Sources first.</p>
             )}
-          >
-            {sources.map((source) => (
-              <option key={source.id} value={source.id}>{source.title}</option>
-            ))}
-          </select>
-          {sources.length === 0 && <p className="research-help">No source items yet. Add a note, URL, or RSS source in Sources first.</p>}
+          </div>
           <label className="research-checkbox">
             <input
               type="checkbox"
@@ -268,12 +295,26 @@ export function ResearchWorkspace() {
             />
             Include my previously synced X posts and their observed public metrics
           </label>
+          <label className="research-checkbox">
+            <input
+              type="checkbox"
+              checked={includeWebSearch}
+              onChange={(event) => setIncludeWebSearch(event.target.checked)}
+              disabled={!webSearchAvailable}
+            />
+            Search the web for supporting sources (uses Tavily; only this question is sent)
+          </label>
+          {!webSearchAvailable && (
+            <p className="research-help">
+              Web search is not configured. The backend operator must set TAVILY_API_KEY to enable it.
+            </p>
+          )}
           <button type="submit" className="primary-button" disabled={running}>
             <Sparkles size={16} /> {running ? "Researching..." : "Research and recommend"}
           </button>
         </form>
         <p className="research-disclosure">
-          On your request, Canta sends the question and limited relevant workspace evidence to the AI provider configured by the operator. Social tokens are never sent. Recommendations are evidence-linked suggestions, not guarantees; Canta never publishes them automatically.
+          On your request, Canta sends the question and limited relevant workspace evidence to the AI provider configured by the operator. If web search is enabled, Canta also sends the question to Tavily and includes a limited set of returned excerpts and source links in the brief. Social tokens are never sent. Recommendations are evidence-linked suggestions, not guarantees; Canta never publishes them automatically.
         </p>
       </section>
 
@@ -338,6 +379,12 @@ export function ResearchWorkspace() {
                       <div key={evidence.id} className="research-evidence">
                         <strong>{evidence.title}</strong>
                         <span>{evidence.kind.replaceAll("-", " ")}</span>
+                        {evidence.published_at && (
+                          <p>
+                            {evidence.kind === "web-search-result" ? "Provider-estimated date" : "Published"}:{" "}
+                            {evidence.published_at}
+                          </p>
+                        )}
                         {evidence.url && <a href={evidence.url} target="_blank" rel="noreferrer">Open source</a>}
                         {evidence.excerpt && <p>{evidence.excerpt}</p>}
                         {evidence.observed_metrics && <p>Observed metrics: {Object.entries(evidence.observed_metrics).map(([key, value]) => `${key.replaceAll("_", " ")} ${value}`).join(" · ")}</p>}

@@ -1,12 +1,13 @@
 import {
   AlertTriangle,
   Check,
+  ChevronLeft,
   ChevronRight,
   Plus,
   Save,
   Trash2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   AudienceSegment,
@@ -20,6 +21,7 @@ type WorkspaceTab = "identity" | "audience" | "pillars" | "voice" | "guardrails"
 interface StrategyWorkspaceProps {
   strategy: Strategy;
   saving: boolean;
+  saveState: "pending" | "saving" | "saved" | "error";
   onChange: (strategy: Strategy) => void;
   onSave: () => void;
 }
@@ -50,14 +52,34 @@ const blankPillar = (): ContentPillar => ({
 export function StrategyWorkspace({
   strategy,
   saving,
+  saveState,
   onChange,
   onSave,
 }: StrategyWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("identity");
+  const activeTabButton = useRef<HTMLButtonElement>(null);
   const pillarTotal = useMemo(
     () => strategy.pillars.reduce((sum, pillar) => sum + pillar.target_percentage, 0),
     [strategy.pillars],
   );
+
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 700px)").matches) {
+      activeTabButton.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center",
+      });
+    }
+  }, [tab]);
+
+  const moveTab = (direction: -1 | 1) => {
+    const currentIndex = tabs.findIndex((item) => item.id === tab);
+    const nextIndex = currentIndex + direction;
+    if (nextIndex >= 0 && nextIndex < tabs.length) {
+      setTab(tabs[nextIndex].id);
+    }
+  };
 
   const updateAudience = (index: number, next: AudienceSegment) => {
     const audiences = [...strategy.audiences];
@@ -73,43 +95,77 @@ export function StrategyWorkspace({
 
   return (
     <div className="workspace">
-      <div className="workspace-heading">
+      <div className="workspace-heading strategy-workspace-heading">
         <div>
           <p className="eyebrow">Strategy profile</p>
           <h1>Account direction</h1>
         </div>
-        <button
-          className="primary-button"
-          type="button"
-          onClick={onSave}
-          disabled={saving || (strategy.pillars.length > 0 && pillarTotal !== 100)}
-        >
-          {saving ? <span className="spinner" /> : <Save size={17} />}
-          {saving ? "Saving" : "Save strategy"}
-        </button>
+        <div className="strategy-workspace-actions">
+          <button
+            className="primary-button"
+            type="button"
+            onClick={onSave}
+            disabled={saving}
+          >
+            {saving ? <span className="spinner" /> : <Save size={17} />}
+            {saving ? "Saving" : "Save strategy"}
+          </button>
+          <span
+            className={`strategy-save-status ${saveState}`}
+            role="status"
+            aria-live="polite"
+          >
+            {saveState === "pending" && "Changes will save automatically"}
+            {saveState === "saving" && "Saving changes…"}
+            {saveState === "saved" && "All changes saved"}
+            {saveState === "error" && "Autosave failed"}
+          </span>
+        </div>
       </div>
 
       <div className="workspace-grid">
-        <nav className="section-nav" aria-label="Strategy sections">
-          {tabs.map((item) => (
-            <button
-              className={tab === item.id ? "section-nav-item active" : "section-nav-item"}
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-            >
-              <span>{item.label}</span>
-              {tab === item.id && <ChevronRight size={16} />}
-            </button>
-          ))}
-          <div className="profile-progress">
-            <span>Profile readiness</span>
-            <strong>{calculateReadiness(strategy)}%</strong>
-            <div className="progress-track">
-              <span style={{ width: `${calculateReadiness(strategy)}%` }} />
+        <div className="strategy-section-switcher">
+          <button
+            type="button"
+            className="strategy-section-arrow"
+            aria-label="Previous strategy section"
+            onClick={() => moveTab(-1)}
+            disabled={tab === tabs[0].id}
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <nav className="section-nav" aria-label="Strategy sections">
+            {tabs.map((item) => (
+              <button
+                ref={tab === item.id ? activeTabButton : undefined}
+                className={tab === item.id ? "section-nav-item active" : "section-nav-item"}
+                key={item.id}
+                type="button"
+                aria-current={tab === item.id ? "step" : undefined}
+                onClick={() => setTab(item.id)}
+              >
+                <span>{item.label}</span>
+                {tab === item.id && <ChevronRight size={16} />}
+              </button>
+            ))}
+            <div className="profile-progress">
+              <span>Profile readiness</span>
+              <strong>{calculateReadiness(strategy)}%</strong>
+              <div className="progress-track">
+                <span style={{ width: `${calculateReadiness(strategy)}%` }} />
+              </div>
             </div>
-          </div>
-        </nav>
+          </nav>
+          <button
+            type="button"
+            className="strategy-section-arrow"
+            aria-label="Next strategy section"
+            onClick={() => moveTab(1)}
+            disabled={tab === tabs[tabs.length - 1].id}
+          >
+            <ChevronRight size={20} />
+          </button>
+        </div>
 
         <section className="form-surface">
           {tab === "identity" && (
@@ -378,7 +434,7 @@ export function StrategyWorkspace({
                               type="number"
                               min={0}
                               max={100}
-                              value={pillar.target_percentage}
+                              value={pillar.target_percentage || ""}
                               onChange={(event) =>
                                 updatePillar(index, {
                                   ...pillar,

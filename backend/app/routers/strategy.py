@@ -1,9 +1,16 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy import delete, select
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import AudienceSegment, BrandProfile, ContentPillar, VoiceProfile
+from app.models import (
+    AudienceSegment,
+    BrandProfile,
+    ContentIdea,
+    ContentPillar,
+    VoiceProfile,
+    WeeklyReport,
+)
 from app.schemas import (
     AudienceSegmentData,
     BrandProfileData,
@@ -23,6 +30,67 @@ def _get_or_create(session: Session, model: type[BrandProfile] | type[VoiceProfi
         session.add(instance)
         session.flush()
     return instance
+
+
+def _sync_ordered_items(session: Session, model, items) -> None:
+    existing = list(
+        session.scalars(select(model).order_by(model.position, model.id)).all()
+    )
+    existing_by_id = {item.id: item for item in existing}
+    used_ids: set[int] = set()
+
+    for position, payload in enumerate(items):
+        if payload.id is not None:
+            item = existing_by_id.get(payload.id)
+            if item is None:
+                raise ValueError("A strategy item is no longer available in this workspace.")
+            if item.id in used_ids:
+                raise ValueError("A strategy item cannot be included more than once.")
+        else:
+            item = next(
+                (
+                    candidate
+                    for candidate in existing
+                    if candidate.position == position and candidate.id not in used_ids
+                ),
+                None,
+            )
+
+        if item is None:
+            item = model()
+            session.add(item)
+        else:
+            used_ids.add(item.id)
+
+        for field, value in payload.model_dump(exclude={"id"}).items():
+            setattr(item, field, value)
+        item.position = position
+
+    removed_ids = [item.id for item in existing if item.id not in used_ids]
+    if not removed_ids:
+        return
+
+    if model is AudienceSegment:
+        linked_ideas = session.scalars(
+            select(ContentIdea).where(ContentIdea.audience_id.in_(removed_ids))
+        ).all()
+        for idea in linked_ideas:
+            idea.audience_id = None
+    elif model is ContentPillar:
+        linked_ideas = session.scalars(
+            select(ContentIdea).where(ContentIdea.pillar_id.in_(removed_ids))
+        ).all()
+        linked_reports = session.scalars(
+            select(WeeklyReport).where(WeeklyReport.top_pillar_id.in_(removed_ids))
+        ).all()
+        for idea in linked_ideas:
+            idea.pillar_id = None
+        for report in linked_reports:
+            report.top_pillar_id = None
+
+    for item in existing:
+        if item.id in removed_ids:
+            session.delete(item)
 
 
 @router.get("", response_model=StrategyData)
@@ -90,31 +158,12 @@ def update_strategy(payload: StrategyData, session: Session = Depends(get_db)) -
     for field, value in payload.voice.model_dump().items():
         setattr(voice, field, value)
 
-    session.execute(delete(AudienceSegment))
-    session.execute(delete(ContentPillar))
-
-    for position, audience in enumerate(payload.audiences):
-        session.add(
-            AudienceSegment(
-                name=audience.name,
-                description=audience.description,
-                needs=audience.needs,
-                interests=audience.interests,
-                desired_action=audience.desired_action,
-                position=position,
-            )
-        )
-
-    for position, pillar in enumerate(payload.pillars):
-        session.add(
-            ContentPillar(
-                name=pillar.name,
-                description=pillar.description,
-                target_percentage=pillar.target_percentage,
-                example_topics=pillar.example_topics,
-                position=position,
-            )
-        )
+    try:
+        _sync_ordered_items(session, AudienceSegment, payload.audiences)
+        _sync_ordered_items(session, ContentPillar, payload.pillars)
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     record_audit_event(
         session,

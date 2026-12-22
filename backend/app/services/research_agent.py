@@ -98,6 +98,30 @@ def retrieve_source_items(
     )
 
 
+def limit_research_evidence(evidence: list[dict]) -> list[dict]:
+    limited_evidence: list[dict] = []
+    for item in evidence:
+        clipped = dict(item)
+        excerpt = str(clipped.get("excerpt", ""))
+        clipped["excerpt"] = excerpt
+        while len(json.dumps([*limited_evidence, clipped], ensure_ascii=False)) > (
+            MAX_PROMPT_EVIDENCE_CHARS
+        ) and clipped["excerpt"]:
+            overage = (
+                len(json.dumps([*limited_evidence, clipped], ensure_ascii=False))
+                - MAX_PROMPT_EVIDENCE_CHARS
+            )
+            clipped["excerpt"] = clipped["excerpt"][
+                : max(0, len(clipped["excerpt"]) - max(overage, 100))
+            ]
+        if (
+            len(json.dumps([*limited_evidence, clipped], ensure_ascii=False))
+            <= MAX_PROMPT_EVIDENCE_CHARS
+        ):
+            limited_evidence.append(clipped)
+    return limited_evidence
+
+
 def build_research_evidence(
     session: Session,
     question: str,
@@ -177,30 +201,8 @@ def build_research_evidence(
         for rating, note in reversed(feedback_rows)
     ]
 
-    # Bound total user content sent to the configured LLM provider.
-    limited_evidence: list[dict] = []
-    for item in evidence:
-        clipped = dict(item)
-        excerpt = str(clipped.get("excerpt", ""))
-        clipped["excerpt"] = excerpt
-        while len(json.dumps([*limited_evidence, clipped], ensure_ascii=False)) > (
-            MAX_PROMPT_EVIDENCE_CHARS
-        ) and clipped["excerpt"]:
-            overage = (
-                len(json.dumps([*limited_evidence, clipped], ensure_ascii=False))
-                - MAX_PROMPT_EVIDENCE_CHARS
-            )
-            clipped["excerpt"] = clipped["excerpt"][
-                : max(0, len(clipped["excerpt"]) - max(overage, 100))
-            ]
-        if (
-            len(json.dumps([*limited_evidence, clipped], ensure_ascii=False))
-            <= MAX_PROMPT_EVIDENCE_CHARS
-        ):
-            limited_evidence.append(clipped)
-
     return (
-        limited_evidence,
+        limit_research_evidence(evidence),
         performance_context,
         memory.content if memory else "",
         feedback,

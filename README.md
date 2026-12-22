@@ -46,10 +46,10 @@ Every public action is gated behind an approval and policy layer. Canta never pu
 - Automated weekly performance reports powered by AI
 
 ### Research & Learning
-- User-initiated research grounded in sources you add, saved performance analysis, and optionally your own connected X posts
+- User-initiated research grounded in sources you add, saved performance analysis, optionally your own connected X posts, and opt-in Tavily web search
 - Workspace-specific preference memory and usefulness feedback shape later research requests
 - Evidence-linked findings and content recommendations can be saved as ideas
-- No open-web browsing, LinkedIn feed reading, collection of other creators' posts, cross-user model training, or autonomous publishing
+- No background web browsing, LinkedIn feed reading, collection of other creators' posts, cross-user model training, or autonomous publishing
 - Research posts, metric snapshots, reports, and related feedback expire after 12 months; users can delete them sooner
 - Only bounded relevant evidence is sent to the configured AI provider for an explicit run; platform tokens are never sent
 - URL/RSS ingestion is limited to user-provided sources and applies public-destination, content-type, redirect, and response-size checks; deployment egress controls are still recommended
@@ -156,6 +156,7 @@ This project supports both local development and deployed hosting. Use the split
 | `INFERENCE_BASE_URL` | Groq API base URL |
 | `INFERENCE_API_KEY` | Your Groq API key |
 | `INFERENCE_MODEL` | Model name (e.g. `gpt-oss-120b`) |
+| `TAVILY_API_KEY` | Optional backend-only key for user-triggered web search in Research & Learn |
 | `LINKEDIN_CLIENT_ID` | LinkedIn OAuth app client ID |
 | `LINKEDIN_CLIENT_SECRET` | LinkedIn OAuth app client secret |
 | `X_CLIENT_ID` | X OAuth app client ID |

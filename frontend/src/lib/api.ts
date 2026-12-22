@@ -133,10 +133,15 @@ export function deleteOwnXResearchData(): Promise<{
   return request("/api/research/x/data", { method: "DELETE" });
 }
 
+export function getWebSearchStatus(): Promise<{ available: boolean }> {
+  return request<{ available: boolean }>("/api/research/web-search/status");
+}
+
 export function runWorkspaceResearch(payload: {
   question: string;
   source_item_ids: number[];
   include_own_x_posts: boolean;
+  include_web_search: boolean;
 }): Promise<ResearchRunData> {
   return request<ResearchRunData>("/api/research/runs", {
     method: "POST",

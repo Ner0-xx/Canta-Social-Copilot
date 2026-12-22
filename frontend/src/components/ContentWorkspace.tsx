@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
   Copy,
   ExternalLink,
   ShieldCheck,
@@ -13,7 +14,7 @@ import { CalendarDays, Send } from "lucide-react";
 import { checkDraftQuality, getDrafts, getDraftImage, updateDraftStatus, scheduleDraft, publishManual, confirmManualXPublication, updateDraft, uploadDraftImage, getExperiments, deleteDraft } from "../lib/api";
 import type { ContentDraftData, AABExperimentData } from "../types";
 
-function DraftImagePreview({ draftId }: { draftId: number }) {
+function DraftImageViewer({ draftId, onClose }: { draftId: number; onClose: () => void }) {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -37,17 +38,45 @@ function DraftImagePreview({ draftId }: { draftId: number }) {
   }, [draftId]);
 
   if (failed) {
-    return <p role="status" className="p-3 text-sm">Image preview unavailable.</p>;
-  }
-  if (!imageUrl) {
-    return <p role="status" className="p-3 text-sm">Loading private image...</p>;
+    return (
+      <ImageViewerFrame onClose={onClose}>
+        <p role="status">Image preview unavailable.</p>
+      </ImageViewerFrame>
+    );
   }
   return (
-    <img
-      src={imageUrl}
-      alt="Draft attachment"
-      className="w-full object-cover max-h-64"
-    />
+    <ImageViewerFrame onClose={onClose}>
+      {imageUrl ? (
+        <img src={imageUrl} alt="Full-screen post image attachment" />
+      ) : (
+        <p role="status">Loading private image...</p>
+      )}
+    </ImageViewerFrame>
+  );
+}
+
+function ImageViewerFrame({
+  onClose,
+  children,
+}: {
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="draft-image-viewer-backdrop">
+      <section
+        className="draft-image-viewer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Full-screen image preview"
+      >
+        <button type="button" className="draft-image-viewer-back" onClick={onClose}>
+          <ChevronLeft size={18} />
+          Back to content
+        </button>
+        <div className="draft-image-viewer-content">{children}</div>
+      </section>
+    </div>
   );
 }
 
@@ -59,6 +88,7 @@ export function ContentWorkspace() {
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editBody, setEditBody] = useState("");
+  const [imagePreviewDraftId, setImagePreviewDraftId] = useState<number | null>(null);
   const [scheduleTime, setScheduleTime] = useState("");
   const [uploadingId, setUploadingId] = useState<number | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -311,11 +341,12 @@ export function ContentWorkspace() {
               </div>
 
               <h4 className="draft-title">{draft.title}</h4>
-              <div className="draft-body-box">
+              <div className={editingId === draft.id ? "draft-body-box is-editing" : "draft-body-box"}>
                 {editingId === draft.id ? (
                   <div className="flex flex-col gap-2">
-                    <textarea 
-                      className="w-full h-32 p-2 border rounded-md"
+                    <textarea
+                      className="draft-edit-textarea"
+                      rows={12}
                       value={editBody}
                       onChange={(e) => setEditBody(e.target.value)}
                     />
@@ -358,9 +389,14 @@ export function ContentWorkspace() {
                       </div>
                     )}
                     {draft.image_path && (
-                      <div className="mt-4 mb-2 rounded-lg overflow-hidden border border-gray-200">
-                        <DraftImagePreview draftId={draft.id} />
-                      </div>
+                      <button
+                        type="button"
+                        className="draft-has-image-button"
+                        onClick={() => setImagePreviewDraftId(draft.id)}
+                      >
+                        <ImageIcon size={15} />
+                        Image attached · View full screen
+                      </button>
                     )}
                     <button 
                       className="text-blue-500 text-xs mt-2 underline"
@@ -527,6 +563,12 @@ export function ContentWorkspace() {
             </div>
           ))}
         </div>
+      )}
+      {imagePreviewDraftId !== null && (
+        <DraftImageViewer
+          draftId={imagePreviewDraftId}
+          onClose={() => setImagePreviewDraftId(null)}
+        />
       )}
       {manualXDraft && (
         <div className="manual-x-modal-backdrop">

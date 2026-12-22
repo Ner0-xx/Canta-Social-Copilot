@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 
 class BrandProfileData(BaseModel):
@@ -26,7 +26,7 @@ class VoiceProfileData(BaseModel):
 
 class AudienceSegmentData(BaseModel):
     id: int | None = None
-    name: str = Field(min_length=1, max_length=120)
+    name: str = Field(default="", max_length=120)
     description: str = Field(default="", max_length=2000)
     needs: list[str] = Field(default_factory=list, max_length=30)
     interests: list[str] = Field(default_factory=list, max_length=30)
@@ -35,7 +35,7 @@ class AudienceSegmentData(BaseModel):
 
 class ContentPillarData(BaseModel):
     id: int | None = None
-    name: str = Field(min_length=1, max_length=120)
+    name: str = Field(default="", max_length=120)
     description: str = Field(default="", max_length=2000)
     target_percentage: float = Field(default=0, ge=0, le=100)
     example_topics: list[str] = Field(default_factory=list, max_length=30)
@@ -46,13 +46,6 @@ class StrategyData(BaseModel):
     voice: VoiceProfileData = Field(default_factory=VoiceProfileData)
     audiences: list[AudienceSegmentData] = Field(default_factory=list, max_length=12)
     pillars: list[ContentPillarData] = Field(default_factory=list, max_length=12)
-
-    @model_validator(mode="after")
-    def validate_pillar_total(self) -> "StrategyData":
-        total = sum(pillar.target_percentage for pillar in self.pillars)
-        if self.pillars and abs(total - 100) > 0.01:
-            raise ValueError("Content pillar percentages must add up to 100")
-        return self
 
 
 class AppSettingsData(BaseModel):
